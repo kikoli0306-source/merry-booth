@@ -89,13 +89,6 @@ function colorGrade(context, filter, x, y, width, height) {
 function decorate(context, frame, width, height) {
   context.fillStyle = frame.ink;
   context.strokeStyle = frame.ink;
-  if (frame.accent==='film') {
-    for (let y=22; y<height-45; y+=30) {
-      context.roundRect(7,y,8,14,2);
-      context.roundRect(width-15,y,8,14,2);
-    }
-    context.fill();
-  }
   context.textAlign = 'center';
   context.font = frame.accent==='film' ? '12px monospace' : 'italic 24px Georgia';
   const baseline = frame.accent==='film' ? height-23 : height-24;
@@ -128,7 +121,7 @@ export function compose(canvas, photos, friends, frameIndex, filterIndex, stampI
   const width = 480;
   const height = frame.accent === 'plain' ? 405 : 320;
   const gap = frame.cols === 1 ? 6 : 12;
-  const margin = frame.accent === 'snow' ? 30 : frame.accent === 'film' ? 24 : 16;
+  const margin = frame.accent === 'snow' ? 30 : frame.accent === 'film' ? 12 : 16;
   const bottom = (frame.accent === 'plain' ? margin : frame.accent === 'film' ? 47 : 68) + (stamp ? 32 : 0);
   canvas.width = margin*2+frame.cols*width+(frame.cols-1)*gap;
   const rows = 4/frame.cols;

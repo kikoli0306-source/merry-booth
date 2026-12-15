@@ -32,27 +32,44 @@ export function retouch(context, face) {
   const lowerHeight = chinY-noseY;
   if (halfWidth < 15 || lowerHeight < 12) return;
 
-  const radiusX = halfWidth*.84;
-  const radiusY = lowerHeight*.56;
-  const centerY = noseY+lowerHeight*.11;
-  const startX = Math.max(1,Math.floor(noseX-radiusX));
-  const endX = Math.min(width-2,Math.ceil(noseX+radiusX));
-  const startY = Math.max(1,Math.floor(centerY-radiusY));
-  const endY = Math.min(height-2,Math.ceil(centerY+radiusY));
-  const row = width*4;
+  const eyes = [point(33,133), point(263,362)];
+  const radius = halfWidth*.28;
+  const startX = Math.max(1, Math.floor(noseX-halfWidth*1.5));
+  const endX = Math.min(width-2, Math.ceil(noseX+halfWidth*1.5));
+  const startY = Math.max(1,Math.floor(Math.min(eyes[0][1],eyes[1][1])-radius));
+  const endY = Math.min(height-2,Math.ceil(chinY+lowerHeight*.3));
   for (let y=startY; y<=endY; y++) {
     for (let x=startX; x<=endX; x++) {
-      const dx = Math.abs(x-noseX);
-      if (dx<halfWidth*.36 && y>noseY+lowerHeight*.19) continue;
-      const cheek = 1-(dx/radiusX)**2-((y-centerY)/radiusY)**2;
-      if (cheek<=0) continue;
-      const weight = .23*cheek;
+      const jaw = Math.max(0,1-((y-noseY-lowerHeight*.52)/(lowerHeight*.7))**2-((x-noseX)/(halfWidth*1.46))**2);
+      let sourceX = x+(x-noseX)*.027*jaw**2;
+      let sourceY = y;
+      let nearEye = false;
+      for (const [ex,ey] of eyes) {
+        const influence = Math.max(0,1-((x-ex)**2+(y-ey)**2)/radius**2);
+        nearEye ||= influence > .03;
+        sourceX -= (x-ex)*.032*influence**2;
+        sourceY -= (y-ey)*.032*influence**2;
+      }
+
+      const px = Math.min(width-2,Math.max(0,sourceX));
+      const py = Math.min(height-2,Math.max(0,sourceY));
+      const ix = Math.floor(px), iy = Math.floor(py);
+      const dx = px-ix, dy = py-iy;
+      const index = (iy*width+ix)*4;
+      const edge = width*4;
+      const out = (y*width+x)*4;
+      const cheek = ((x-noseX)/(halfWidth*.92))**2+((y-noseY-lowerHeight*.1)/(lowerHeight*.67))**2;
+      const smooth = nearEye || (Math.abs(x-noseX)<halfWidth*.36 && y>noseY+lowerHeight*.19)
+        ? 0 : .23*Math.max(0,1-cheek);
       for (let channel=0; channel<3; channel++) {
-        const index = (y*width+x)*4+channel;
-        const original = input[index];
-        const average = (input[index-4]+input[index+4]+input[index-row]+input[index+row])/4;
-        const difference = average-original;
-        if (Math.abs(difference)<19) output[index] = original+weight*difference;
+        const j = index+channel;
+        const top = input[j]*(1-dx)+input[j+4]*dx;
+        const bottom = input[j+edge]*(1-dx)+input[j+edge+4]*dx;
+        const sharp = top*(1-dy)+bottom*dy;
+        const target = out+channel;
+        const average = (input[target-4]+input[target+4]+input[target-edge]+input[target+edge])/4;
+        const gentle = Math.abs(average-sharp)<19 ? smooth : smooth*.15;
+        output[target] = sharp*(1-gentle)+average*gentle;
       }
     }
   }

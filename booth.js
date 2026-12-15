@@ -1,6 +1,6 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=6';
-import {prepareRetouch, retouch} from './retouch.js?v=6';
+import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=7';
+import {prepareRetouch, retouch} from './retouch.js?v=7';
 
 const el = id => document.getElementById(id);
 const video = el('video');
