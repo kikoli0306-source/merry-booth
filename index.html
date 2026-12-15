@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#070707">
 <title>Photo Booth</title>
 <link rel="preload" href="assets/explora.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=8">
-<script type="module" src="booth.js?v=8"></script>
+<link rel="stylesheet" href="style.css?v=9">
+<script type="module" src="booth.js?v=9"></script>
 </head>
 <body>
 <section class="intro" id="intro" aria-labelledby="intro-title" hidden>
@@ -32,13 +32,14 @@
       </nav>
       <p class="duo-hint" id="duo-hint" hidden>Take four photos to unlock your invite link.</p>
       <div class="stage" id="stage">
-        <img id="reference" alt="Your friend's photo for this shot" hidden>
+        <canvas id="portrait" width="480" height="320" aria-label="Backdrop and portrait preview" hidden></canvas>
         <div class="camera-panel">
           <video id="video" autoplay muted playsinline hidden></video>
           <button class="open-camera" id="camera"><span aria-hidden="true">◎</span>Enable camera</button>
         </div>
         <strong id="count" aria-live="assertive"></strong>
       </div>
+      <div id="capture-backgrounds" class="backgrounds" aria-label="Backdrop"></div>
       <div class="shutter-bar">
         <span class="counter" id="counter" aria-label="Shots taken">00 / 04</span>
         <button class="shutter" id="shot" aria-label="Take photo" title="Take photo" disabled></button>
@@ -53,6 +54,7 @@
         <div class="choices paper-tools">
           <div><h2 id="stamp-label">Stamp</h2><nav id="stamps" aria-labelledby="stamp-label"></nav></div>
         </div>
+        <div class="choices"><h2 id="background-label">Backdrop</h2><nav id="edit-backgrounds" class="backgrounds" aria-labelledby="background-label"></nav></div>
         <div class="actions">
           <button class="primary" id="save">Download</button>
           <button class="card-action" id="show-card">View your card</button>
@@ -72,10 +74,12 @@
     <div class="card-stars" aria-hidden="true"></div>
     <article class="card-sheet">
       <div class="card-note">
-        <span aria-hidden="true" class="card-ornament">✧</span>
-        <h2 id="card-title">Merry Christmas</h2>
-        <p>May the city slow down just long enough for you to catch the snow, hold someone close, and keep a little of tonight.</p>
-        <p class="card-signature">With love,<br><em>Kiko</em></p>
+        <div id="ink-letter" class="ink-letter"></div>
+        <div class="sr-only">
+          <h2 id="card-title">Merry Christmas</h2>
+          <p>May the snow fall softly, and the warmth of tonight stay with you all winter.</p>
+          <p>With love, Kiko</p>
+        </div>
       </div>
       <figure class="card-photo"><img id="card-photo" alt="Your finished photo booth print"></figure>
     </article>

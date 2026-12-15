@@ -5,7 +5,7 @@ export const frames = [
   {name:'Christmas Grid', cols:2, paper:'#9f2830', ink:'#f6eddf', title:'Merry Christmas', accent:'snow'},
   {name:'Classic Grid', cols:2, paper:'#080808', ink:'#eae5df', title:'', accent:'plain'}
 ];
-export const filters = ['Soft Pearl', 'Silver Gelatin', 'Amber Film', 'Direct Flash', 'Midnight Chrome'];
+export const filters = ['Pearl Flash', 'Silver Print', 'Sepia Print', 'Color Flash', 'Blue Chrome'];
 
 export const stamps = [
   {name:'None', mark:''}, {name:'Stars', mark:'✧ ✦ ✧'},
@@ -42,28 +42,28 @@ function colorGrade(context, filter, x, y, width, height) {
     let light, saturation, red, blue;
     switch (filter) {
       case 0:
-        light = 11+luma*.93+8*middle;
-        saturation = .76;
+        light = 4+luma*.93+17*middle-8*edge;
+        saturation = .63;
         red = 3*middle;
         blue = 4*middle;
         break;
       case 1:
-        light = 5+247/(1+Math.exp(-(luma-116)/34))-20*edge+grain*18;
+        light = 6+246/(1+Math.exp(-(luma-111)/36))-12*edge+grain*20;
         saturation = 0;
-        red = 4*middle;
-        blue = -5*middle;
+        red = 6*middle;
+        blue = -9*middle;
         break;
       case 2:
         light = 8+luma*.91+15*middle-8*edge+grain*13;
-        saturation = .66;
+        saturation = .24;
         red = 13*middle;
         blue = -21*middle;
         break;
       case 3:
-        light = luma+18*middle-20*edge*(1-tone)+grain*6;
-        saturation = 1.16;
+        light = luma+23*middle-25*edge*(1-tone)+grain*8;
+        saturation = 1.08;
         red = 7*middle;
-        blue = 1-11*middle;
+        blue = 10*(1-tone)-12*middle;
         break;
       default:
         light = 6+luma*.95-17*middle-14*edge+grain*9;
@@ -97,8 +97,8 @@ function decorate(context, frame, width, height) {
 
 function drawPhoto(context, image, friend, x, y, width, height) {
   const panel = friend ? width/2 : width;
-  if (friend) cover(context,friend,friend.naturalWidth,friend.naturalHeight,x,y,panel,height);
-  cover(context,image,image.naturalWidth,image.naturalHeight,x+width-panel,y,panel,height);
+  if (friend) cover(context,friend,friend.naturalWidth || friend.width,friend.naturalHeight || friend.height,x,y,panel,height);
+  cover(context,image,image.naturalWidth || image.width,image.naturalHeight || image.height,x+width-panel,y,panel,height);
 }
 
 export function filterPreviews(container, image, friend) {

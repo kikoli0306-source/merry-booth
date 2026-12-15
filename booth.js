@@ -1,10 +1,19 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=7';
+import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=9';
 import {prepareRetouch, retouch} from './retouch.js?v=7';
+import {penLetter} from './letter.js?v=9';
+import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait} from './background.js?v=9';
+
 
 const el = id => document.getElementById(id);
 const video = el('video');
 const photos = [];
+const cutouts = [];
+const preview = el('portrait');
+const live = makeCanvas(240,320);
+let backgroundIndex = 0;
+let segmenter;
+let previewTimer;
 const invitation = new URLSearchParams(location.hash.slice(1)).get('join');
 const startMusic = christmasMusic(el('music'), el('soundtrack'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,12 +49,17 @@ function render() {
   el('duo-hint').hidden = mode !== 'host';
   el('invite').hidden = mode === 'guest' || !complete;
   el('invite').disabled = busy;
-  el('reference').hidden = mode !== 'guest' || complete;
-  if (!el('reference').hidden && friends[photos.length]) {
-    el('reference').src = friends[photos.length].src;
+  preview.hidden = !backgroundIndex || complete;
+  for (const id of ['capture-backgrounds','edit-backgrounds']) {
+    Array.from(el(id).children).forEach((button,i) => {
+      button.hidden = i===0 && mode!=='solo';
+      button.disabled = busy || loading;
+      button.setAttribute('aria-pressed', i===backgroundIndex);
+    });
   }
+  refreshPreview();
   for (const button of el('modes').children) {
-    button.disabled = busy;
+    button.disabled = busy || photos.length>0;
     button.setAttribute('aria-pressed',button.dataset.mode===mode);
   }
   for (const [id, selected] of [['frames', frameIndex], ['filters', filterIndex], ['stamps', stampIndex]]) {
@@ -53,8 +67,79 @@ function render() {
   }
 }
 
-function printPhoto() {
-  compose(el('print'),photos,friends,frameIndex,filterIndex,stampIndex);
+function backdropPhotos() {
+  if (!backgroundIndex) return photos;
+  return photos.map((_,i) => {
+    const photo = makeCanvas(720,480);
+    drawPortrait(photo,backgroundIndex,cutouts[i],friends[i],mode!=='solo');
+    return photo;
+  });
+}
+
+function printPhoto(updatePreviews = false) {
+  const images = backdropPhotos();
+  compose(el('print'),images,[],frameIndex,filterIndex,stampIndex);
+  if (updatePreviews && images.length) filterPreviews(el('filters'),images[0]);
+}
+
+function cameraPortrait() {
+  const duo = mode!=='solo';
+  const width = duo ? 240 : 480;
+  if (live.width!==width) live.width = width;
+  copyCamera(live,video);
+  cutOut(live,segmenter,false);
+  return live;
+}
+
+function refreshPreview() {
+  clearTimeout(previewTimer);
+  if (preview.hidden) return;
+  let person;
+  if (!busy && segmenter && video.videoWidth && video.readyState>=2) {
+    try { person = cameraPortrait(); } catch {}
+  }
+  if (!busy || !stream || loading) drawPortrait(preview,backgroundIndex,person,friends[photos.length],mode!=='solo');
+  if (stream) previewTimer = setTimeout(refreshPreview,115);
+}
+
+async function ensureCutouts() {
+  segmenter ||= await prepareCutouts();
+  for (let i=0;i<photos.length;i++) {
+    if (cutouts[i]) continue;
+    const original = photos[i];
+    const portrait = makeCanvas(original.naturalWidth,original.naturalHeight);
+    portrait.getContext('2d').drawImage(original,0,0);
+    cutOut(portrait,segmenter);
+    cutouts[i] = portrait;
+  }
+}
+
+async function changeBackground(index) {
+  if (busy || loading || index===backgroundIndex) return;
+  busy = true;
+  status(index ? 'Preparing backdrop…' : '');
+  render();
+  try {
+    if (index) await ensureCutouts();
+    backgroundIndex = index;
+    clearLink();
+    status();
+    if (photos.length===4) printPhoto(true);
+  } catch {
+    status('Backdrop unavailable. Make sure your face and shoulders are clearly visible.');
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+for (const id of ['capture-backgrounds','edit-backgrounds']) {
+  backdrops.forEach(({name},i) => {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.onclick = () => void changeBackground(i);
+    el(id).append(button);
+  });
 }
 
 function clearLink() {
@@ -87,10 +172,17 @@ stamps.forEach(({name,mark},i) => {
 
 el('modes').onclick = event => {
   const requested = event.target.dataset.mode;
-  if (!requested || busy) return;
+  if (!requested || busy || photos.length) return;
+  if (requested===mode) return;
   mode = requested;
-  status();
-  render();
+  if (mode==='host' && !backgroundIndex) {
+    void changeBackground(3).then(() => {
+      if (!backgroundIndex) { mode = 'solo'; render(); }
+    });
+  } else {
+    status();
+    render();
+  }
 };
 
 el('camera').onclick = async () => {
@@ -144,14 +236,9 @@ el('shot').onclick = async () => {
     // Let the bright screen illuminate the face before grabbing the video frame.
     await delay(220);
     const canvas = document.createElement('canvas');
-    canvas.width = mode==='guest' ? 480 : 720;
-    canvas.height = mode==='guest' ? 640 : 480;
-    const context = canvas.getContext('2d',{willReadFrequently:true});
-    context.save();
-    context.translate(canvas.width,0);
-    context.scale(-1,1);
-    cover(context,video,video.videoWidth,video.videoHeight,0,0,canvas.width,canvas.height);
-    context.restore();
+    canvas.width = mode!=='solo' ? 360 : 720;
+    canvas.height = 480;
+    const context = copyCamera(canvas,video);
 
     await flash;
     if (!detector) await Promise.race([retouchReady,delay(900)]);
@@ -159,14 +246,19 @@ el('shot').onclick = async () => {
       try { retouch(context,detector.detect(canvas).faceLandmarks[0]); }
       catch (error) { console.debug('Retouch unavailable',error); }
     }
-    photos.push(await loadImage(canvas.toDataURL('image/jpeg',.91)));
+    const image = await loadImage(canvas.toDataURL('image/jpeg',.91));
+    if (backgroundIndex) {
+      segmenter ||= await prepareCutouts();
+      cutOut(canvas,segmenter);
+      cutouts[photos.length] = canvas;
+    }
+    photos.push(image);
     if (photos.length===4) {
-      printPhoto();
-      filterPreviews(el('filters'), photos[0], friends[0]);
+      printPhoto(true);
       video.pause();
     }
   } catch {
-    status('That shot did not save. Try again.');
+    status(backgroundIndex ? 'Could not isolate a person. Face the camera and try again.' : 'That shot did not save. Try again.');
   } finally {
     el('count').textContent = '';
     busy = false;
@@ -179,6 +271,7 @@ function retake() {
   if (busy || !photos.length) return;
   if (photos.length===4) void video.play().catch(() => {});
   photos.pop();
+  cutouts.length = photos.length;
   clearLink();
   status();
   render();
@@ -195,6 +288,7 @@ el('save').onclick = () => {
 };
 
 const card = el('card');
+penLetter(el('ink-letter'));
 const stars = card.querySelector('.card-stars');
 for (let i = 0; i < 32; i++) {
   const star = document.createElement('i');
@@ -215,16 +309,22 @@ card.addEventListener('click', event => {
 
 el('invite').onclick = async () => {
   try {
+    if (busy) return;
+    busy = true;
+    status('Preparing your invitation…');
+    render();
+    await ensureCutouts();
     const url = new URL(location.href);
     url.search = '';
-    const compact = photos.map(image => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 188;
-      canvas.height = 250;
-      cover(canvas.getContext('2d'),image,image.naturalWidth,image.naturalHeight,0,0,188,250);
-      return canvas.toDataURL('image/jpeg',.46).split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    const compact = cutouts.map(image => {
+      const canvas = makeCanvas(180,240);
+      const context = canvas.getContext('2d');
+      cover(context,image,image.width,image.height,0,0,180,240);
+      const data = canvas.toDataURL('image/webp',.56);
+      const encoding = data.startsWith('data:image/webp') ? 'w' : 'p';
+      return encoding+data.split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     });
-    url.hash = 'join=' + ['v4',frameIndex,filterIndex,0,stampIndex,...compact].join('.');
+    url.hash = 'join=' + ['v5',frameIndex,filterIndex,backgroundIndex || 3,stampIndex,...compact].join('.');
     el('link').value = url.href;
     el('link').hidden = false;
     try {
@@ -235,31 +335,47 @@ el('invite').onclick = async () => {
       status('Copy the link to share it.');
     }
   } catch {
-    status('The invitation could not be created. Try again.');
+    status('Could not prepare the cutouts. Make sure all four shots clearly show you.');
+  } finally {
+    busy = false;
+    render();
   }
 };
 
 async function openInvitation() {
   el('booth').hidden = false;
   mode = 'guest';
+  backgroundIndex = 3;
   loading = true;
   render();
   preloadRetouch();
   try {
     const parts = invitation.split('.');
-    const version = ['v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
+    const version = ['v5','v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
     const frame = parts.shift();
     const filter = version === 'v1' ? '0' : parts.shift();
-    const paper = version === 'v4' ? parts.shift() : '0';
-    const stamp = version === 'v4' ? parts.shift() : '0';
-    const modern = version === 'v4' || version === 'v3';
+    const paper = ['v4','v5'].includes(version) ? parts.shift() : '0';
+    const stamp = ['v4','v5'].includes(version) ? parts.shift() : '0';
+    const modern = ['v5','v4','v3'].includes(version);
     const indexPattern = modern ? /^[0-4]$/ : /^[0-3]$/;
     if (!indexPattern.test(frame) || !indexPattern.test(filter) || !/^[0-6]$/.test(paper) || !/^[0-3]$/.test(stamp) || parts.length!==4 ||
-        parts.some(part => !/^[a-zA-Z0-9_-]{1,40000}$/.test(part))) throw Error('Invalid invitation');
-    friends = await Promise.all(parts.map(part => {
-      const data = part.replaceAll('-','+').replaceAll('_','/');
-      return loadImage('data:image/jpeg;base64,'+data.padEnd(Math.ceil(data.length/4)*4,'='));
+        parts.some(part => !/^[a-zA-Z0-9_-]{1,260000}$/.test(part))) throw Error('Invalid invitation');
+    if (version==='v5' && (!/^[1-3]$/.test(paper) || parts.some(part => !/^[wp]/.test(part)))) {
+      throw Error('Invalid cutout invitation');
+    }
+    segmenter = await prepareCutouts();
+    friends = await Promise.all(parts.map(async part => {
+      const encoding = version==='v5' ? part[0] : '';
+      const data = (encoding ? part.slice(1) : part).replaceAll('-','+').replaceAll('_','/');
+      const type = encoding==='w' ? 'webp' : encoding==='p' ? 'png' : 'jpeg';
+      const image = await loadImage('data:image/'+type+';base64,'+data.padEnd(Math.ceil(data.length/4)*4,'='));
+      if (encoding) return image;
+      const canvas = makeCanvas(image.naturalWidth,image.naturalHeight);
+      canvas.getContext('2d').drawImage(image,0,0);
+      cutOut(canvas,segmenter);
+      return canvas;
     }));
+    if (version==='v5') backgroundIndex = Number(paper);
     const oldFrames = version === 'v1' ? [3,2,4,2] : [3,2,2,4];
     const oldFilters = [0,1,3,2];
     frameIndex = modern ? Number(frame) : oldFrames[Number(frame)];
@@ -290,5 +406,8 @@ if (invitation) {
 }
 
 addEventListener('pagehide',event => {
-  if (!event.persisted) stream?.getTracks().forEach(track => track.stop());
+  if (!event.persisted) {
+    clearTimeout(previewTimer);
+    stream?.getTracks().forEach(track => track.stop());
+  }
 });
