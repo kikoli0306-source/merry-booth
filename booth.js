@@ -1,5 +1,5 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {cover, loadImage, frames, filters, compose, filterPreviews} from './print.js?v=4';
+import {cover, loadImage, frames, filters, compose, filterPreviews, paperColors, stamps} from './print.js?v=5';
 import {prepareRetouch, retouch} from './retouch.js?v=4';
 
 const el = id => document.getElementById(id);
@@ -15,6 +15,8 @@ let detector;
 let retouchReady;
 let frameIndex = 0;
 let filterIndex = 3;
+let paperIndex = 0;
+let stampIndex = 0;
 let busy = false;
 let loading = false;
 
@@ -46,12 +48,13 @@ function render() {
     button.disabled = busy;
     button.setAttribute('aria-pressed',button.dataset.mode===mode);
   }
-  Array.from(el('frames').children).forEach((button,i) => button.setAttribute('aria-pressed', i===frameIndex));
-  Array.from(el('filters').children).forEach((button,i) => button.setAttribute('aria-pressed', i===filterIndex));
+  for (const [id, selected] of [['frames', frameIndex], ['filters', filterIndex], ['colors', paperIndex], ['stamps', stampIndex]]) {
+    Array.from(el(id).children).forEach((button,i) => button.setAttribute('aria-pressed', i === selected));
+  }
 }
 
 function printPhoto() {
-  compose(el('print'),photos,friends,frameIndex,filterIndex);
+  compose(el('print'),photos,friends,frameIndex,filterIndex,paperIndex,stampIndex);
 }
 
 function clearLink() {
@@ -71,9 +74,22 @@ function addChoice(parent, name, choose) {
     printPhoto();
   };
   el(parent).append(button);
+  return button;
 }
 frames.forEach(({name},i) => addChoice('frames',name,() => { frameIndex=i; }));
 filters.forEach((name,i) => addChoice('filters',name,() => { filterIndex=i; }));
+
+paperColors.forEach(({name,paper},i) => {
+  const button = addChoice('colors',paper ? '' : 'Auto',() => { paperIndex=i; });
+  button.setAttribute('aria-label',name);
+  button.title = name;
+  if (paper) button.style.setProperty('--swatch',paper);
+});
+stamps.forEach(({name,mark},i) => {
+  const button = addChoice('stamps',mark || 'None',() => { stampIndex=i; });
+  button.setAttribute('aria-label',name);
+  button.title = name;
+});
 
 el('modes').onclick = event => {
   const requested = event.target.dataset.mode;
@@ -214,7 +230,7 @@ el('invite').onclick = async () => {
       cover(canvas.getContext('2d'),image,image.naturalWidth,image.naturalHeight,0,0,188,250);
       return canvas.toDataURL('image/jpeg',.46).split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     });
-    url.hash = 'join=' + ['v3',frameIndex,filterIndex,...compact].join('.');
+    url.hash = 'join=' + ['v4',frameIndex,filterIndex,paperIndex,stampIndex,...compact].join('.');
     el('link').value = url.href;
     el('link').hidden = false;
     try {
@@ -237,11 +253,14 @@ async function openInvitation() {
   preloadRetouch();
   try {
     const parts = invitation.split('.');
-    const version = parts[0] === 'v3' || parts[0] === 'v2' ? parts.shift() : 'v1';
+    const version = ['v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
     const frame = parts.shift();
     const filter = version === 'v1' ? '0' : parts.shift();
-    const indexPattern = version === 'v3' ? /^[0-4]$/ : /^[0-3]$/;
-    if (!indexPattern.test(frame) || !indexPattern.test(filter) || parts.length!==4 ||
+    const paper = version === 'v4' ? parts.shift() : '0';
+    const stamp = version === 'v4' ? parts.shift() : '0';
+    const modern = version === 'v4' || version === 'v3';
+    const indexPattern = modern ? /^[0-4]$/ : /^[0-3]$/;
+    if (!indexPattern.test(frame) || !indexPattern.test(filter) || !/^[0-6]$/.test(paper) || !/^[0-3]$/.test(stamp) || parts.length!==4 ||
         parts.some(part => !/^[a-zA-Z0-9_-]{1,40000}$/.test(part))) throw Error('Invalid invitation');
     friends = await Promise.all(parts.map(part => {
       const data = part.replaceAll('-','+').replaceAll('_','/');
@@ -249,8 +268,10 @@ async function openInvitation() {
     }));
     const oldFrames = version === 'v1' ? [3,2,4,2] : [3,2,2,4];
     const oldFilters = [0,1,3,2];
-    frameIndex = version === 'v3' ? Number(frame) : oldFrames[Number(frame)];
-    filterIndex = version === 'v3' ? Number(filter) : oldFilters[Number(filter)];
+    frameIndex = modern ? Number(frame) : oldFrames[Number(frame)];
+    filterIndex = modern ? Number(filter) : oldFilters[Number(filter)];
+    paperIndex = Number(paper);
+    stampIndex = Number(stamp);
     loading = false;
   } catch {
     status('This invitation could not be opened. Ask your friend to send it again.');

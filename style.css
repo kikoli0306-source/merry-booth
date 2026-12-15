@@ -122,3 +122,9 @@ h2 { font: 400 12px var(--mono); text-transform: uppercase; letter-spacing: .13e
   .enter-prompt,.card-sheet,.card-stars i { animation: none; }
   .card-cover,.card-stars { display: none; }
 }
+.paper-tools { display: flex; gap: 15px 20px; flex-wrap: wrap; }
+.paper-tools nav { gap: 5px; }
+.paper-tools nav button { min-height: 34px; padding: 5px 8px; }
+#colors button[style] { background: var(--swatch); border: 1px solid #fff3; min-width: 31px; }
+#colors button[aria-pressed=true] { outline: 1px solid #fff; outline-offset: 2px; }
+#stamps button { min-width: 40px; font: 12px Georgia, serif; }

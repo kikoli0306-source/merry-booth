@@ -7,6 +7,20 @@ export const frames = [
 ];
 export const filters = ['Original', 'Silver Gelatin', 'Faded Matte', 'Direct Flash', 'Cool Chrome'];
 
+export const paperColors = [
+  {name:'Default'},
+  {name:'Christmas red', paper:'#cc1021', ink:'#fff1de'},
+  {name:'Ballet pink', paper:'#efacc7', ink:'#38202a'},
+  {name:'Hot pink', paper:'#fa58b4', ink:'#371327'},
+  {name:'Ice blue', paper:'#c7dbeb', ink:'#23344a'},
+  {name:'Buttercream', paper:'#eee1a7', ink:'#443b22'},
+  {name:'Ink black', paper:'#101010', ink:'#f5ebe0'}
+];
+export const stamps = [
+  {name:'None', mark:''}, {name:'Stars', mark:'✧ ✦ ✧'},
+  {name:'Hearts', mark:'♡ ♥ ♡'}, {name:'Snowflakes', mark:'❄ ✧ ❄'}
+];
+
 export function cover(context, source, sw, sh, x, y, width, height) {
   const scale = Math.max(width/sw,height/sh);
   const cropW = width/scale;
@@ -110,13 +124,15 @@ export function filterPreviews(container, image, friend) {
   });
 }
 
-export function compose(canvas, photos, friends, frameIndex, filterIndex) {
-  const frame = frames[frameIndex];
+export function compose(canvas, photos, friends, frameIndex, filterIndex, paperIndex = 0, stampIndex = 0) {
+  const {name, ...color} = paperColors[paperIndex];
+  const frame = {...frames[frameIndex], ...color};
+  const stamp = stamps[stampIndex].mark;
   const width = 480;
   const height = frame.accent === 'plain' ? 405 : 320;
   const gap = frame.cols === 1 ? 6 : 12;
   const margin = frame.accent === 'snow' ? 30 : frame.accent === 'film' ? 24 : 16;
-  const bottom = frame.accent === 'plain' ? margin : frame.accent === 'film' ? 47 : 68;
+  const bottom = (frame.accent === 'plain' ? margin : frame.accent === 'film' ? 47 : 68) + (stamp ? 32 : 0);
   canvas.width = margin*2+frame.cols*width+(frame.cols-1)*gap;
   const rows = 4/frame.cols;
   canvas.height = margin+rows*height+(rows-1)*gap+bottom;
@@ -130,4 +146,10 @@ export function compose(canvas, photos, friends, frameIndex, filterIndex) {
     colorGrade(context,filterIndex,x,y,width,height);
   });
   decorate(context,frame,canvas.width,canvas.height);
+  if (stamp) {
+    context.fillStyle = frame.ink;
+    context.font = '22px Georgia, serif';
+    context.textAlign = 'center';
+    context.fillText(stamp,canvas.width/2,canvas.height-(frame.title ? 57 : 19));
+  }
 }

@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#070707">
 <title>Photo Booth</title>
 <link rel="preload" href="assets/explora.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=4">
-<script type="module" src="booth.js?v=4"></script>
+<link rel="stylesheet" href="style.css?v=5">
+<script type="module" src="booth.js?v=5"></script>
 </head>
 <body>
 <section class="intro" id="intro" aria-labelledby="intro-title" hidden>
@@ -49,6 +49,10 @@
       <div class="edit-controls">
         <div class="choices"><h2 id="frame-label" tabindex="-1">Frame</h2><nav id="frames" aria-labelledby="frame-label"></nav></div>
         <div class="choices"><h2 id="filter-label">Filter</h2><nav id="filters" aria-labelledby="filter-label"></nav></div>
+        <div class="choices paper-tools">
+          <div><h2 id="color-label">Paper color</h2><nav id="colors" aria-labelledby="color-label"></nav></div>
+          <div><h2 id="stamp-label">Stamp</h2><nav id="stamps" aria-labelledby="stamp-label"></nav></div>
+        </div>
         <div class="actions">
           <button class="primary" id="save">Download</button>
           <button class="card-action" id="show-card">View your card</button>
