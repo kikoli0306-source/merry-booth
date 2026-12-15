@@ -127,3 +127,9 @@ h2 { font: 400 12px var(--mono); text-transform: uppercase; letter-spacing: .13e
 .paper-tools nav { gap: 5px; }
 .paper-tools nav button { min-height: 34px; padding: 5px 8px; }
 #stamps button { min-width: 40px; font: 12px Georgia, serif; }
+
+.duo-hint { margin: 0 0 10px; text-align: center; color: var(--muted); font-size: 12px; }
+.card-note h2 { font: 400 clamp(51px, 7vw, 91px)/.85 Explora, cursive; letter-spacing: 0; }
+.card-note p { font: 400 clamp(28px, 4.2vw, 46px)/.95 Explora, cursive; max-width: 23ch; }
+.card-note .card-signature { font: 400 clamp(25px, 3.2vw, 37px)/.9 Explora, cursive; letter-spacing: 0; text-transform: none; }
+.card-signature em { font-size: 1.47em; }

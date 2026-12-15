@@ -37,7 +37,8 @@ function render() {
   el('shot').setAttribute('aria-label','Take photo '+(photos.length+1));
   el('undo').disabled = busy || !photos.length;
   el('edit-undo').disabled = busy;
-  el('invite').hidden = mode !== 'host';
+  el('duo-hint').hidden = mode !== 'host';
+  el('invite').hidden = mode === 'guest' || !complete;
   el('invite').disabled = busy;
   el('reference').hidden = mode !== 'guest' || complete;
   if (!el('reference').hidden && friends[photos.length]) {
