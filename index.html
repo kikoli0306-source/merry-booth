@@ -1,251 +1,64 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>圣诞拍照亭 · Merry Booth</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f9f3e7;color:#263b32;font:15px/1.5 system-ui,sans-serif}header{background:#153c30;color:#fff4db;text-align:center;padding:32px 16px 38px;border-bottom:5px solid #cb493e}header small{letter-spacing:.24em;color:#f7cf84}h1{font:700 clamp(42px,8vw,76px)/1 Georgia,serif;margin:12px 0 8px}header p{margin:0;color:#e7dcc4}main{max-width:1010px;margin:28px auto;padding:0 18px;display:grid;grid-template-columns:1.18fr 1fr;gap:22px;align-items:start}section{background:#fffdf6;border:1px solid #e6dbc9;border-radius:22px;padding:20px;box-shadow:0 8px 26px #60411a10}h2{margin:0 0 12px;font-size:18px}button{font:inherit;border:1px solid #e2d9c9;background:#fffaf0;color:inherit;border-radius:10px;padding:9px 13px;cursor:pointer}button[aria-pressed=true]{background:#173b30;color:white;border-color:#173b30}button:disabled{opacity:.45;cursor:default}.primary{background:#a62d36;color:white;border-color:#a62d36;font-weight:700}nav,.tools{display:flex;gap:8px;flex-wrap:wrap}.stage{aspect-ratio:4/3;background:#172e26;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:14px 0;border-radius:14px;color:#fff3db}.stage:has(#reference:not([hidden]))>*:is(img,video){width:50%}.stage video,.stage img{width:100%;height:100%;object-fit:cover}.stage video{transform:scaleX(-1)}.stage i{font:normal 86px Georgia;color:#e8c987;display:block;line-height:1}.placeholder{text-align:center;padding:15px}.stage strong{position:absolute;inset:0;display:grid;place-items:center;font: bold 92px Georgia;text-shadow:0 2px 10px #000;color:white;pointer-events:none}#status{min-height:23px;margin-bottom:0;color:#685748}.print{background:var(--paper);color:var(--ink);padding:14px;border-radius:8px;margin:13px 0 12px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}.cell{aspect-ratio:1.28;display:flex;align-items:center;justify-content:center;background:var(--blank);overflow:hidden;color:var(--ink);font:24px Georgia}.cell img{width:100%;height:100%;object-fit:cover;min-width:0}.cell.duo img{width:50%}.caption{text-align:center;font:bold 21px Georgia;margin:12px 0 2px}.share{margin-top:10px;width:100%;font:inherit;padding:8px}[hidden]{display:none!important}@media(max-width:690px){main{grid-template-columns:1fr;margin-top:16px}section{padding:15px}}
-</style>
-<header><small>✦ &nbsp; THE CHRISTMAS EDITION &nbsp; ✦</small><h1>Merry Booth</h1><p>圣诞拍照亭 · 把这一刻装进四宫格</p></header>
-<main>
-<section aria-label="相机"><h2>拍照亭</h2><nav id="modes"><button data-mode="solo" aria-pressed="true">单人拍</button><button data-mode="host" aria-pressed="false">双人合拍</button></nav>
-<div class="stage"><img id="reference" alt="好友在这一格的照片" hidden><div id="placeholder" class="placeholder"><i>❄</i>打开相机，摆个圣诞姿势</div><video id="video" autoplay muted playsinline hidden></video><strong id="count" aria-live="polite"></strong></div>
-<div class="tools"><button class="primary" id="camera">打开相机</button><button class="primary" id="shot" hidden>拍第 1 格</button><button id="upload">选一张照片</button><button id="undo" disabled>重拍上一格</button><input id="file" type="file" accept="image/*" hidden></div>
-<p id="status" role="status"></p></section>
-<section><h2>四宫格预览</h2><nav id="styles" aria-label="相框风格"></nav><div class="print" id="print"><div class="grid" id="grid"></div><div class="caption" id="caption"></div></div>
-<div class="tools"><button id="save" disabled>下载四宫格</button><button id="invite" class="primary" hidden>生成邀请链接</button></div><input id="link" class="share" aria-label="邀请链接" readonly hidden>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#030303">
+<title>Merry Booth · 圣诞拍照亭</title>
+<link rel="stylesheet" href="style.css">
+<script src="booth.js" defer></script>
+</head>
+<body>
+<section class="intro" id="intro" aria-labelledby="intro-title">
+  <div class="snow" id="snow" aria-hidden="true"></div>
+  <span class="spark one" aria-hidden="true">❄</span>
+  <span class="spark two" aria-hidden="true">✧</span>
+  <div class="intro-content">
+    <h1 id="intro-title">Merry Christmas</h1>
+    <button class="enter" id="enter">Tap to continue <span aria-hidden="true">↘</span></button>
+  </div>
 </section>
-</main>
-<script>
-const themes = [
-  {name:'经典圣诞', paper:'#9b3038', ink:'#fff0cb', blank:'#78202b', caption:'✦  Merry Christmas  ✦'},
-  {name:'冬日松林', paper:'#284a39', ink:'#fff4d8', blank:'#19372b', caption:'✦  Winter Wishes  ✦'},
-  {name:'雪夜蓝', paper:'#263f62', ink:'#ecf6ff', blank:'#192d49', caption:'✧  A Snowy Night  ✧'},
-  {name:'姜饼暖棕', paper:'#eac59f', ink:'#5b2d22', blank:'#dcb089', caption:'✦  Sweet Christmas  ✦'}
-];
-const el = id => document.getElementById(id);
-const photos = [];
-let themeIndex = 0;
-let mode = 'solo';
-let hostPhotos = [];
-let stream;
-let busy = false;
-let loading = false;
-const inviteId = new URLSearchParams(location.hash.slice(1)).get('join');
-const status = message => { el('status').textContent = message; };
-
-function render() {
-  const theme = themes[themeIndex];
-  for (const key of ['paper','ink','blank']) el('print').style.setProperty('--'+key, theme[key]);
-  el('caption').textContent = theme.caption;
-  el('grid').replaceChildren(...Array.from({length:4}, (_, i) => {
-    const cell = document.createElement('div');
-    cell.className = mode === 'guest' ? 'cell duo' : 'cell';
-    for (const source of [hostPhotos[i], photos[i]].filter(Boolean)) {
-      const img = new Image();
-      img.src = source;
-      img.alt = '第 '+(i+1)+' 格';
-      cell.append(img);
-    }
-    if (!cell.childElementCount) cell.textContent = '✧';
-    return cell;
-  }));
-  const complete = photos.length === 4;
-  el('camera').hidden = !!stream;
-  el('camera').disabled = loading || busy || complete;
-  el('shot').hidden = !stream;
-  el('shot').textContent = complete ? '已拍满四格' : '拍第 '+(photos.length+1)+' 格';
-  el('shot').disabled = loading || busy || complete;
-  el('upload').disabled = loading || busy || complete;
-  el('undo').disabled = busy || !photos.length;
-  el('save').disabled = busy || !complete;
-  el('invite').hidden = mode !== 'host' || !complete;
-  el('invite').disabled = busy;
-  el('reference').hidden = mode !== 'guest' || complete;
-  if (!el('reference').hidden) el('reference').src = hostPhotos[photos.length];
-  el('modes').hidden = mode === 'guest' || !!inviteId;
-  for (const button of el('modes').children) {
-    button.disabled = busy;
-    button.setAttribute('aria-pressed', button.dataset.mode === mode);
-  }
-  Array.from(el('styles').children).forEach((button,i) => {
-    button.setAttribute('aria-pressed', i === themeIndex);
-    button.disabled = busy || mode === 'guest';
-  });
-}
-
-function clearLink() {
-  el('link').hidden = true;
-  el('link').value = '';
-}
-themes.forEach(({name}, index) => {
-  const button = document.createElement('button');
-  button.textContent = name;
-  button.onclick = () => { themeIndex = index; clearLink(); render(); };
-  el('styles').append(button);
-});
-el('modes').onclick = event => {
-  if (!event.target.dataset.mode) return;
-  mode = event.target.dataset.mode;
-  clearLink();
-  status(mode === 'host' ? '先拍满四格，再把邀请链接发给好友。' : '拍满四格即可下载。');
-  render();
-};
-
-el('camera').onclick = async () => {
-  busy = true;
-  render();
-  let opened;
-  try {
-    opened = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
-    const video = el('video');
-    video.srcObject = opened;
-    await video.play();
-    stream = opened;
-    video.hidden = false;
-    el('placeholder').hidden = true;
-    status('按下快门后，有 3 秒准备时间。');
-  } catch {
-    opened?.getTracks().forEach(track => track.stop());
-    status('相机暂时打不开，可以检查浏览器权限，或选择已有照片。');
-  } finally { busy = false; render(); }
-};
-
-function cover(ctx, source, sw, sh, x, y, w, h) {
-  const scale = Math.max(w/sw,h/sh);
-  const cropW = w/scale, cropH = h/scale;
-  ctx.drawImage(source,(sw-cropW)/2,(sh-cropH)/2,cropW,cropH,x,y,w,h);
-}
-function capture(source,w,h,mirror) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 480;
-  canvas.height = 375;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0,0,480,375);
-  if (mirror) { ctx.translate(480,0); ctx.scale(-1,1); }
-  cover(ctx,source,w,h,0,0,480,375);
-  photos.push(canvas.toDataURL('image/jpeg',0.86));
-  status(photos.length === 4 ? '四格拍齐了！' : '已完成 '+photos.length+' / 4 格');
-}
-const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
-el('shot').onclick = async () => {
-  busy = true;
-  render();
-  try {
-    for (let i=3;i>0;i--) { el('count').textContent = i; await delay(1000); }
-    const video = el('video');
-    if (!video.videoWidth || video.readyState < 2) throw Error();
-    capture(video,video.videoWidth,video.videoHeight,true);
-    el('count').textContent = '✦';
-    await delay(200);
-  } catch { status('这格没有拍成功，请再试一次。'); }
-  finally { el('count').textContent = ''; busy = false; render(); }
-};
-el('upload').onclick = () => el('file').click();
-el('file').onchange = async () => {
-  const file = el('file').files[0];
-  el('file').value = '';
-  if (!file || busy || photos.length === 4) return;
-  busy = true;
-  render();
-  try {
-    const bitmap = await createImageBitmap(file);
-    try { capture(bitmap,bitmap.width,bitmap.height,false); }
-    finally { bitmap.close(); }
-  } catch { status('无法读取这张照片，请试试 JPG 或 PNG。'); }
-  finally { busy = false; render(); }
-};
-el('undo').onclick = () => {
-  photos.pop();
-  clearLink();
-  status('可以重新拍第 '+(photos.length+1)+' 格。');
-  render();
-};
-
-async function loadImage(src) {
-  const image = new Image();
-  image.src = src;
-  await image.decode();
-  return image;
-}
-el('save').onclick = async () => {
-  busy = true;
-  render();
-  try {
-    const theme = themes[themeIndex];
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 872;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = theme.paper;
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    const images = await Promise.all(photos.map(loadImage));
-    const hosts = await Promise.all(hostPhotos.map(loadImage));
-    images.forEach((img,i) => {
-      const x = 24 + (i%2)*496, y = 24 + Math.floor(i/2)*391;
-      if (hosts.length) cover(ctx,hosts[i],hosts[i].naturalWidth,hosts[i].naturalHeight,x,y,240,375);
-      cover(ctx,img,480,375,x+(hosts.length ? 240 : 0),y,hosts.length ? 240 : 480,375);
-    });
-    ctx.fillStyle = theme.ink;
-    ctx.font = 'bold 35px Georgia';
-    ctx.textAlign = 'center';
-    ctx.fillText(theme.caption,512,838);
-    const link = document.createElement('a');
-    link.href = canvas.toDataURL('image/png');
-    link.download = 'merry-booth.png';
-    link.click();
-  } catch { status('生成图片失败，请重试。'); }
-  finally { busy = false; render(); }
-};
-
-el('invite').onclick = async () => {
-  busy = true;
-  status('正在生成邀请链接…');
-  render();
-  try {
-    const compact = await Promise.all(photos.map(async source => {
-      const photo = await loadImage(source);
-      const canvas = document.createElement('canvas');
-      canvas.width = 240;
-      canvas.height = 188;
-      cover(canvas.getContext('2d'),photo,480,375,0,0,240,188);
-      return canvas.toDataURL('image/jpeg',0.54).split(',')[1];
-    }));
-    const url = new URL(location.href);
-    const encoded = compact.map(value => value.replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''));
-    url.hash = 'join=' + [themeIndex,...encoded].join('.');
-    el('link').value = url.href;
-    el('link').hidden = false;
-    el('link').select();
-    try {
-      await navigator.clipboard.writeText(url.href);
-      status('邀请链接已复制，可以发给好友。');
-    } catch { status('长按或选中链接即可复制。'); }
-  } catch { status('生成链接失败，请重试。'); }
-  finally { busy = false; render(); }
-};
-async function start() {
-  loading = !!inviteId;
-  render();
-  if (!inviteId) { status('拍满四格即可下载。'); return; }
-  try {
-    const [theme,...encoded] = inviteId.split('.');
-    if (!/^[0-3]$/.test(theme) || encoded.length !== 4 ||
-        encoded.some(value => !/^[a-zA-Z0-9_-]{1,40000}$/.test(value))) throw Error();
-    hostPhotos = encoded.map(value => 'data:image/jpeg;base64,' + value.replaceAll('-','+').replaceAll('_','/'));
-    await Promise.all(hostPhotos.map(loadImage));
-    themeIndex = Number(theme);
-    mode = 'guest';
-    loading = false;
-    status('好友在左，你在右。跟着照片逐格补拍，拍完即可下载合照。');
-  } catch { status('这个邀请打不开，请向好友索取新的链接。'); }
-  render();
-}
-addEventListener('pagehide', event => {
-  if (!event.persisted) stream?.getTracks().forEach(track => track.stop());
-});
-start();
-
-</script>
+<div id="booth" hidden>
+  <header class="masthead"><div class="wordmark">Merry Booth</div><span>Christmas Edition</span></header>
+  <main>
+    <section aria-labelledby="camera-title">
+      <h2 id="camera-title" tabindex="-1">拍摄</h2>
+      <nav id="modes" aria-label="拍摄模式">
+        <button data-mode="solo" aria-pressed="true">单人</button>
+        <button data-mode="host" aria-pressed="false">双人合拍</button>
+      </nav>
+      <div class="stage">
+        <img id="reference" alt="好友在这一格的照片" hidden>
+        <div id="placeholder" class="placeholder"><i aria-hidden="true">◎</i><span id="camera-hint">打开相机开始拍摄</span></div>
+        <video id="video" autoplay muted playsinline hidden></video>
+        <span class="counter" id="counter" aria-label="已拍摄张数">00 / 04</span>
+        <strong id="count" aria-live="polite"></strong>
+      </div>
+      <div class="tools">
+        <button class="primary" id="camera">打开相机</button>
+        <button class="primary" id="shot" hidden>拍第 1 格</button>
+        <button id="upload">选照片</button>
+        <button id="undo" disabled>重拍上一格</button>
+        <input id="file" type="file" accept="image/*" hidden>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+    <section aria-labelledby="print-title">
+      <h2 id="print-title">四宫格</h2>
+      <div class="print" id="print"><div class="grid" id="grid"></div><div class="caption" id="caption"></div></div>
+      <div id="edit" hidden>
+        <div class="choices"><label id="paper-label">相纸</label><nav id="styles" aria-labelledby="paper-label"></nav></div>
+        <div class="choices"><label id="filter-label">滤镜</label><nav id="filters" aria-labelledby="filter-label"></nav></div>
+        <div class="tools">
+          <button class="primary" id="save">下载四宫格</button>
+          <button id="invite" hidden>生成邀请链接</button>
+        </div>
+        <input id="link" class="share" aria-label="邀请链接" readonly hidden>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="flash" aria-hidden="true"></div>
+</body>
 </html>
