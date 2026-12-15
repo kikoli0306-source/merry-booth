@@ -1,21 +1,12 @@
 export const frames = [
   {name:'35mm Film', cols:1, paper:'#0c0b0b', ink:'#e5dbbd', title:'35 MM', accent:'film'},
-  {name:'Christmas Strip', cols:1, paper:'#cc1021', ink:'#fff1de', title:'Merry Christmas', accent:'snow'},
+  {name:'Christmas Strip', cols:1, paper:'#9f2830', ink:'#f6eddf', title:'Merry Christmas', accent:'snow'},
   {name:'Vintage Strip', cols:1, paper:'#eee3ca', ink:'#46372a', title:'Photographs', accent:'rule'},
-  {name:'Christmas Grid', cols:2, paper:'#bd0e20', ink:'#fff1de', title:'Merry Christmas', accent:'snow'},
+  {name:'Christmas Grid', cols:2, paper:'#9f2830', ink:'#f6eddf', title:'Merry Christmas', accent:'snow'},
   {name:'Classic Grid', cols:2, paper:'#080808', ink:'#eae5df', title:'', accent:'plain'}
 ];
-export const filters = ['Original', 'Silver Gelatin', 'Faded Matte', 'Direct Flash', 'Cool Chrome'];
+export const filters = ['Soft Pearl', 'Silver Gelatin', 'Amber Film', 'Direct Flash', 'Midnight Chrome'];
 
-export const paperColors = [
-  {name:'Default'},
-  {name:'Christmas red', paper:'#cc1021', ink:'#fff1de'},
-  {name:'Ballet pink', paper:'#efacc7', ink:'#38202a'},
-  {name:'Hot pink', paper:'#fa58b4', ink:'#371327'},
-  {name:'Ice blue', paper:'#c7dbeb', ink:'#23344a'},
-  {name:'Buttercream', paper:'#eee1a7', ink:'#443b22'},
-  {name:'Ink black', paper:'#101010', ink:'#f5ebe0'}
-];
 export const stamps = [
   {name:'None', mark:''}, {name:'Stars', mark:'✧ ✦ ✧'},
   {name:'Hearts', mark:'♡ ♥ ♡'}, {name:'Snowflakes', mark:'❄ ✧ ❄'}
@@ -36,38 +27,53 @@ export async function loadImage(source) {
 }
 
 function colorGrade(context, filter, x, y, width, height) {
-  if (!filter) return;
   const pixels = context.getImageData(x,y,width,height);
   const data = pixels.data;
-  for (let n=0;n<data.length;n+=4) {
+  for (let n=0; n<data.length; n+=4) {
     const r = data[n], g = data[n+1], b = data[n+2];
-    const gray = .229*r+.684*g+.087*b;
+    const luma = .23*r + .68*g + .09*b;
     const pixel = n/4;
     const u = (pixel%width+.5)/width*2-1;
     const v = (Math.floor(pixel/width)+.5)/height*2-1;
-    const edge = Math.min(1,(u*u+v*v)/2);
-    const noise = (Math.imul((pixel+1997)^0x6ac690c5,0x27d4eb2d) >>> 24)/255-.5;
-    if (filter === 1) {
-      const silver = 12+232/(1+Math.exp(-(gray-119)/40))-edge*17+noise*14;
-      data[n]=silver+2;
-      data[n+1]=silver+1;
-      data[n+2]=silver-2;
-    } else if (filter === 2) {
-      const grain = noise*12;
-      data[n]=.69*r+.18*gray+33+grain;
-      data[n+1]=.69*g+.18*gray+25+grain;
-      data[n+2]=.69*b+.18*gray+16+grain;
-    } else if (filter === 3) {
-      const flash = 27*(1-edge*1.4)+noise*5;
-      data[n]=(r-110)*1.23+114+flash;
-      data[n+1]=(g-110)*1.17+107+flash;
-      data[n+2]=(b-110)*1.12+99+flash;
-    } else {
-      const shadows = (1-gray/255)*20;
-      data[n]=r*1.04-10+noise*6;
-      data[n+1]=g*1.035+shadows*.5+noise*6;
-      data[n+2]=b*1.005+shadows+9+noise*6;
+    const edge = (u*u+v*v)/2;
+    const tone = luma/255;
+    const middle = 4*tone*(1-tone);
+    const grain = ((Math.imul((pixel+1997)^0x6ac690c5,0x27d4eb2d) >>> 24)/255-.5)*middle;
+    let light, saturation, red, blue;
+    switch (filter) {
+      case 0:
+        light = 11+luma*.93+8*middle;
+        saturation = .76;
+        red = 3*middle;
+        blue = 4*middle;
+        break;
+      case 1:
+        light = 5+247/(1+Math.exp(-(luma-116)/34))-20*edge+grain*18;
+        saturation = 0;
+        red = 4*middle;
+        blue = -5*middle;
+        break;
+      case 2:
+        light = 8+luma*.91+15*middle-8*edge+grain*13;
+        saturation = .66;
+        red = 13*middle;
+        blue = -21*middle;
+        break;
+      case 3:
+        light = luma+18*middle-20*edge*(1-tone)+grain*6;
+        saturation = 1.16;
+        red = 7*middle;
+        blue = 1-11*middle;
+        break;
+      default:
+        light = 6+luma*.95-17*middle-14*edge+grain*9;
+        saturation = .81;
+        red = -8*(1-tone);
+        blue = 23*(1-tone);
     }
+    data[n] = light+saturation*(r-luma)+red;
+    data[n+1] = light+saturation*(g-luma)+blue*.22;
+    data[n+2] = light+saturation*(b-luma)+blue;
   }
   context.putImageData(pixels,x,y);
   if ((filter === 1 || filter === 2) && width>200) {
@@ -89,19 +95,11 @@ function decorate(context, frame, width, height) {
       context.roundRect(width-15,y,8,14,2);
     }
     context.fill();
-  } else if (frame.accent !== 'plain') {
-    context.lineWidth = 1;
-    context.strokeRect(9,9,width-18,height-18);
   }
   context.textAlign = 'center';
-  context.font = frame.accent==='film' ? '14px monospace' : 'italic 28px Georgia';
-  if (frame.accent==='snow') {
-    context.font = '17px serif';
-    context.fillText('✦',width/2-158,height-28);
-    context.fillText('✦',width/2+158,height-28);
-    context.font = '49px Explora, cursive';
-  }
-  context.fillText(frame.title,width/2,height-30);
+  context.font = frame.accent==='film' ? '12px monospace' : 'italic 24px Georgia';
+  const baseline = frame.accent==='film' ? height-23 : height-24;
+  context.fillText(frame.title,width/2,baseline);
 }
 
 function drawPhoto(context, image, friend, x, y, width, height) {
@@ -124,9 +122,8 @@ export function filterPreviews(container, image, friend) {
   });
 }
 
-export function compose(canvas, photos, friends, frameIndex, filterIndex, paperIndex = 0, stampIndex = 0) {
-  const {name, ...color} = paperColors[paperIndex];
-  const frame = {...frames[frameIndex], ...color};
+export function compose(canvas, photos, friends, frameIndex, filterIndex, stampIndex = 0) {
+  const frame = frames[frameIndex];
   const stamp = stamps[stampIndex].mark;
   const width = 480;
   const height = frame.accent === 'plain' ? 405 : 320;

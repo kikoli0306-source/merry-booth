@@ -1,6 +1,6 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {cover, loadImage, frames, filters, compose, filterPreviews, paperColors, stamps} from './print.js?v=5';
-import {prepareRetouch, retouch} from './retouch.js?v=4';
+import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=6';
+import {prepareRetouch, retouch} from './retouch.js?v=6';
 
 const el = id => document.getElementById(id);
 const video = el('video');
@@ -15,7 +15,6 @@ let detector;
 let retouchReady;
 let frameIndex = 0;
 let filterIndex = 3;
-let paperIndex = 0;
 let stampIndex = 0;
 let busy = false;
 let loading = false;
@@ -48,13 +47,13 @@ function render() {
     button.disabled = busy;
     button.setAttribute('aria-pressed',button.dataset.mode===mode);
   }
-  for (const [id, selected] of [['frames', frameIndex], ['filters', filterIndex], ['colors', paperIndex], ['stamps', stampIndex]]) {
+  for (const [id, selected] of [['frames', frameIndex], ['filters', filterIndex], ['stamps', stampIndex]]) {
     Array.from(el(id).children).forEach((button,i) => button.setAttribute('aria-pressed', i === selected));
   }
 }
 
 function printPhoto() {
-  compose(el('print'),photos,friends,frameIndex,filterIndex,paperIndex,stampIndex);
+  compose(el('print'),photos,friends,frameIndex,filterIndex,stampIndex);
 }
 
 function clearLink() {
@@ -79,12 +78,6 @@ function addChoice(parent, name, choose) {
 frames.forEach(({name},i) => addChoice('frames',name,() => { frameIndex=i; }));
 filters.forEach((name,i) => addChoice('filters',name,() => { filterIndex=i; }));
 
-paperColors.forEach(({name,paper},i) => {
-  const button = addChoice('colors',paper ? '' : 'Auto',() => { paperIndex=i; });
-  button.setAttribute('aria-label',name);
-  button.title = name;
-  if (paper) button.style.setProperty('--swatch',paper);
-});
 stamps.forEach(({name,mark},i) => {
   const button = addChoice('stamps',mark || 'None',() => { stampIndex=i; });
   button.setAttribute('aria-label',name);
@@ -230,7 +223,7 @@ el('invite').onclick = async () => {
       cover(canvas.getContext('2d'),image,image.naturalWidth,image.naturalHeight,0,0,188,250);
       return canvas.toDataURL('image/jpeg',.46).split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     });
-    url.hash = 'join=' + ['v4',frameIndex,filterIndex,paperIndex,stampIndex,...compact].join('.');
+    url.hash = 'join=' + ['v4',frameIndex,filterIndex,0,stampIndex,...compact].join('.');
     el('link').value = url.href;
     el('link').hidden = false;
     try {
@@ -270,7 +263,6 @@ async function openInvitation() {
     const oldFilters = [0,1,3,2];
     frameIndex = modern ? Number(frame) : oldFrames[Number(frame)];
     filterIndex = modern ? Number(filter) : oldFilters[Number(filter)];
-    paperIndex = Number(paper);
     stampIndex = Number(stamp);
     loading = false;
   } catch {
