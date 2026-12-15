@@ -1,12 +1,12 @@
-import {animateTitle, christmasMusic} from './ambience.js';
-import {cover, loadImage, frames, filters, compose} from './print.js';
-import {prepareRetouch, retouch} from './retouch.js';
+import {animateTitle, christmasMusic} from './ambience.js?v=4';
+import {cover, loadImage, frames, filters, compose, filterPreviews} from './print.js?v=4';
+import {prepareRetouch, retouch} from './retouch.js?v=4';
 
 const el = id => document.getElementById(id);
 const video = el('video');
 const photos = [];
 const invitation = new URLSearchParams(location.hash.slice(1)).get('join');
-const startMusic = christmasMusic(el('music'));
+const startMusic = christmasMusic(el('music'), el('soundtrack'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let mode = 'solo';
 let friends = [];
@@ -14,7 +14,7 @@ let stream;
 let detector;
 let retouchReady;
 let frameIndex = 0;
-let filterIndex = 0;
+let filterIndex = 3;
 let busy = false;
 let loading = false;
 
@@ -62,6 +62,7 @@ function clearLink() {
 function addChoice(parent, name, choose) {
   const button = document.createElement('button');
   button.textContent = name;
+  if (parent === 'filters') button.className = 'filter-choice';
   button.onclick = () => {
     choose();
     status();
@@ -90,7 +91,7 @@ el('camera').onclick = async () => {
   preloadRetouch();
   let opened;
   try {
-    opened = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280}},audio:false});
+    opened = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080}},audio:false});
     video.srcObject = opened;
     await video.play();
     stream = opened;
@@ -112,8 +113,8 @@ function flashScreen() {
   const flash = el('flash');
   const strength = reducedMotion ? .4 : 1;
   const animation = flash.animate([
-    {opacity:strength}, {opacity:strength,offset:.53}, {opacity:0}
-  ], {duration:280,easing:'linear'});
+    {opacity:strength}, {opacity:strength,offset:.74}, {opacity:0}
+  ], {duration:355,easing:'linear'});
   return animation.finished;
 }
 
@@ -131,7 +132,7 @@ el('shot').onclick = async () => {
     el('count').textContent = '';
     const flash = flashScreen();
     // Let the bright screen illuminate the face before grabbing the video frame.
-    await delay(112);
+    await delay(220);
     const canvas = document.createElement('canvas');
     canvas.width = mode==='guest' ? 480 : 720;
     canvas.height = mode==='guest' ? 640 : 480;
@@ -151,6 +152,7 @@ el('shot').onclick = async () => {
     photos.push(await loadImage(canvas.toDataURL('image/jpeg',.91)));
     if (photos.length===4) {
       printPhoto();
+      filterPreviews(el('filters'), photos[0], friends[0]);
       video.pause();
     }
   } catch {
@@ -178,9 +180,28 @@ el('edit-undo').onclick = retake;
 el('save').onclick = () => {
   const link = document.createElement('a');
   link.href = el('print').toDataURL('image/png');
-  link.download = 'merry-booth.png';
+  link.download = 'photo-strip.png';
   link.click();
 };
+
+const card = el('card');
+const stars = card.querySelector('.card-stars');
+for (let i = 0; i < 32; i++) {
+  const star = document.createElement('i');
+  star.textContent = i % 3 === 0 ? '✦' : '·';
+  star.style.setProperty('--x', Math.random()*100+'%');
+  star.style.setProperty('--y', Math.random()*96+'%');
+  star.style.setProperty('--size', 7+Math.random()*15+'px');
+  star.style.setProperty('--delay', .38+Math.random()*.8+'s');
+  stars.append(star);
+}
+el('show-card').onclick = () => {
+  el('card-photo').src = el('print').toDataURL('image/png');
+  card.showModal();
+};
+card.addEventListener('click', event => {
+  if (event.target === card) card.close();
+});
 
 el('invite').onclick = async () => {
   try {

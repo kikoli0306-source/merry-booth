@@ -110,95 +110,25 @@ export async function animateTitle(canvas, title) {
   requestAnimationFrame(draw);
 }
 
-// Silent Night, arranged for soft bells in 6/8. Pitches use MIDI note numbers.
-const melody = [
-  [67,3,69,1,67,2,64,6], [67,3,69,1,67,2,64,6],
-  [74,4,74,2,71,6], [72,4,72,2,67,6],
-  [69,4,69,2,72,3,71,1,69,2], [67,3,69,1,67,2,64,6],
-  [69,4,69,2,72,3,71,1,69,2], [67,3,69,1,67,2,64,6],
-  [74,4,74,2,77,3,74,1,71,2], [72,6,76,6],
-  [72,2,67,2,64,2,67,3,65,1,62,2], [60,12]
-];
-const harmony = [
-  [48,55,64], [48,55,64], [43,55,62], [48,55,64],
-  [41,53,60], [48,55,64], [41,53,60], [48,55,64],
-  [43,55,62], [48,55,64], [43,55,62], [48,55,64]
-];
-
-export function christmasMusic(button) {
-  let audio, volume, nextStart;
-  let playing = false;
-  let timer;
-  const pulse = .235;
-
-  function bell(note, time, length, strength) {
-    const frequency = 440*2**((note-69)/12);
-    const partials = [[1,1],[2,.19],[3.01,.065]];
-    for (const [ratio, level] of partials) {
-      const oscillator = audio.createOscillator();
-      const envelope = audio.createGain();
-      oscillator.frequency.value = frequency*ratio;
-      envelope.gain.setValueAtTime(.0001, time);
-      envelope.gain.exponentialRampToValueAtTime(strength*level,time+.022);
-      const end = time+Math.min(2.9,.58+length*.87)/Math.sqrt(ratio);
-      envelope.gain.exponentialRampToValueAtTime(.0001,end);
-      oscillator.connect(envelope).connect(volume);
-      oscillator.start(time);
-      oscillator.stop(end+.03);
-    }
+export function christmasMusic(button, audio) {
+  let manualPause = false;
+  function sync() {
+    const playing = !audio.paused && !audio.error;
+    const label = playing ? 'Mute Christmas music' : 'Play Christmas music';
+    button.setAttribute('aria-pressed', String(playing));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.firstElementChild.textContent = playing ? '♪' : '♪̸';
   }
-
-  function schedule() {
-    if (nextStart>audio.currentTime+2) return;
-    let start = Math.max(audio.currentTime+.08,nextStart);
-    for (let phrase=0; phrase<melody.length; phrase++) {
-      let offset = 0;
-      for (let n=0; n<melody[phrase].length; n+=2) {
-        const [note,length] = melody[phrase].slice(n,n+2);
-        bell(note,start+pulse*offset,pulse*length,.10);
-        offset += length;
-      }
-      harmony[phrase].forEach((note, i) => {
-        bell(note,start+pulse*i*1.5,2,.024);
-        bell(note,start+pulse*(6+i*1.5),2,.019);
-      });
-      start += offset*pulse;
-    }
-    nextStart = start+2.1;
+  for (const event of ['playing','pause','error','ended']) audio.addEventListener(event,sync);
+  function play() {
+    if (!manualPause && audio.paused) void audio.play().catch(sync);
   }
-
-  let muted = false;
-  try { muted = localStorage.getItem('merry-booth-muted') === 'true'; } catch {}
-
-  async function enable() {
-    if (playing) return;
-    try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!audio) {
-        audio = new Audio();
-        volume = audio.createGain();
-        volume.gain.value = .44;
-        volume.connect(audio.destination);
-        nextStart = 0;
-      }
-      await audio.resume();
-      if (playing || audio.state!=='running') return;
-      playing = true;
-      button.setAttribute('aria-pressed','true');
-      schedule();
-      timer = setInterval(schedule,900);
-    } catch { button.setAttribute('aria-pressed','false'); }
-  }
-
-  button.onclick = async () => {
-    muted = playing;
-    try { localStorage.setItem('merry-booth-muted',String(muted)); } catch {}
-    if (!muted) { await enable(); return; }
-    clearInterval(timer);
-    await audio.suspend();
-    playing = false;
-    button.setAttribute('aria-pressed','false');
+  button.onclick = () => {
+    manualPause = !audio.paused;
+    if (manualPause) audio.pause();
+    else play();
   };
-
-  return () => { if (!muted) void enable(); };
+  sync();
+  return play;
 }

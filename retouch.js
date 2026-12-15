@@ -33,7 +33,7 @@ export function retouch(context, face) {
   if (halfWidth < 15 || lowerHeight < 12) return;
 
   const eyes = [point(33,133), point(263,362)];
-  const radius = halfWidth*.32;
+  const radius = halfWidth*.39;
   const startX = Math.max(1, Math.floor(noseX-halfWidth*1.5));
   const endX = Math.min(width-2, Math.ceil(noseX+halfWidth*1.5));
   const startY = Math.max(1,Math.floor(Math.min(eyes[0][1],eyes[1][1])-radius));
@@ -41,14 +41,14 @@ export function retouch(context, face) {
   for (let y=startY; y<=endY; y++) {
     for (let x=startX; x<=endX; x++) {
       const jaw = Math.max(0,1-((y-noseY-lowerHeight*.52)/(lowerHeight*.7))**2-((x-noseX)/(halfWidth*1.46))**2);
-      let sourceX = x+(x-noseX)*.105*jaw**2;
+      let sourceX = x+(x-noseX)*.18*jaw**2;
       let sourceY = y;
       let nearEye = false;
       for (const [ex,ey] of eyes) {
         const influence = Math.max(0,1-((x-ex)**2+(y-ey)**2)/radius**2);
         nearEye ||= influence > .03;
-        sourceX -= (x-ex)*.116*influence**2;
-        sourceY -= (y-ey)*.116*influence**2;
+        sourceX -= (x-ex)*.20*influence**2;
+        sourceY -= (y-ey)*.20*influence**2;
       }
 
       const px = Math.min(width-2,Math.max(0,sourceX));
@@ -60,7 +60,7 @@ export function retouch(context, face) {
       const out = (y*width+x)*4;
       const cheek = ((x-noseX)/(halfWidth*.92))**2+((y-noseY-lowerHeight*.1)/(lowerHeight*.67))**2;
       const smooth = nearEye || (Math.abs(x-noseX)<halfWidth*.36 && y>noseY+lowerHeight*.19)
-        ? 0 : .38*Math.max(0,1-cheek);
+        ? 0 : .62*Math.max(0,1-cheek);
       for (let channel=0; channel<3; channel++) {
         const j = index+channel;
         const top = input[j]*(1-dx)+input[j+4]*dx;
@@ -68,8 +68,10 @@ export function retouch(context, face) {
         const sharp = top*(1-dy)+bottom*dy;
         const target = out+channel;
         const average = (input[target-4]+input[target+4]+input[target-edge]+input[target+edge])/4;
-        const gentle = Math.abs(average-sharp)<22 ? smooth : smooth*.15;
-        output[target] = sharp*(1-gentle)+average*gentle;
+        const gentle = Math.abs(average-sharp)<26 ? smooth : smooth*.15;
+        const tone = sharp*(1-gentle)+average*gentle;
+        const faceLight = Math.max(0,1-cheek)*.105;
+        output[target] = tone+(255-tone)*faceLight;
       }
     }
   }

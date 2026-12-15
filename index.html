@@ -5,22 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#070707">
-<title>Merry Booth</title>
+<title>Photo Booth</title>
 <link rel="preload" href="assets/explora.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
-<script type="module" src="booth.js?v=3"></script>
+<link rel="stylesheet" href="style.css?v=4">
+<script type="module" src="booth.js?v=4"></script>
 </head>
 <body>
 <section class="intro" id="intro" aria-labelledby="intro-title" hidden>
   <canvas id="magic" aria-hidden="true"></canvas>
   <div class="intro-content">
     <h1 id="intro-title">Merry Christmas</h1>
-    <button class="enter" id="enter">Tap to continue <span aria-hidden="true">↘</span></button>
+    <p class="enter-prompt" aria-hidden="true">Click anywhere to begin</p>
   </div>
+  <button class="enter" id="enter" aria-label="Begin"></button>
 </section>
 <div id="booth" hidden>
   <header class="masthead">
-    <a class="wordmark" href="./" aria-label="Merry Booth home">Merry Booth</a>
+    <a class="home" href="./" aria-label="Home">✧</a>
     <button class="music" id="music" aria-label="Christmas music" aria-pressed="false" title="Christmas music"><span aria-hidden="true">♪</span></button>
   </header>
   <main>
@@ -50,6 +51,7 @@
         <div class="choices"><h2 id="filter-label">Filter</h2><nav id="filters" aria-labelledby="filter-label"></nav></div>
         <div class="actions">
           <button class="primary" id="save">Download</button>
+          <button class="card-action" id="show-card">View your card</button>
           <button id="invite" hidden>Invite a friend</button>
           <button class="text-action" id="edit-undo">Retake</button>
         </div>
@@ -59,6 +61,23 @@
     <p id="status" role="status" hidden></p>
   </main>
 </div>
+<audio id="soundtrack" src="assets/silent-night.wav" preload="auto" loop></audio>
+<dialog id="card" class="card-dialog" aria-labelledby="card-title">
+  <div class="card-scene">
+    <form method="dialog"><button class="close-card" aria-label="Close card">×</button></form>
+    <div class="card-stars" aria-hidden="true"></div>
+    <article class="card-sheet">
+      <div class="card-note">
+        <span aria-hidden="true" class="card-ornament">✧</span>
+        <h2 id="card-title">Merry Christmas</h2>
+        <p>May your Christmas be soft as snowfall, warm as candlelight, and full of little moments you’ll want to keep.</p>
+        <p class="card-signature">With love, from the creator</p>
+      </div>
+      <figure class="card-photo"><img id="card-photo" alt="Your finished photo booth print"></figure>
+    </article>
+    <div class="card-cover" aria-hidden="true"><span>✧</span></div>
+  </div>
+</dialog>
 <div id="flash" aria-hidden="true"></div>
 </body>
 </html>
