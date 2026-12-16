@@ -115,11 +115,11 @@ export function filterPreviews(container, image, friend) {
   });
 }
 
-export function compose(canvas, photos, friends, frameIndex, filterIndex, stampIndex = 0) {
+export function compose(canvas, photos, friends, frameIndex, filterIndex, stampIndex = 0, sharedFrame = false) {
   const frame = frames[frameIndex];
   const stamp = stamps[stampIndex].mark;
   const width = 480;
-  const height = frame.accent === 'plain' ? 405 : 320;
+  const height = frame.accent === 'plain' && !sharedFrame ? 405 : 320;
   const gap = frame.cols === 1 ? 6 : 12;
   const margin = frame.accent === 'snow' ? 30 : frame.accent === 'film' ? 12 : 16;
   const bottom = (frame.accent === 'plain' ? margin : frame.accent === 'film' ? 47 : 68) + (stamp ? 32 : 0);

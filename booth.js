@@ -1,8 +1,8 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=9';
+import {loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=11';
 import {prepareRetouch, retouch} from './retouch.js?v=7';
 import {drawChristmasPoem, penLetter} from './letter.js?v=10';
-import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait} from './background.js?v=9';
+import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=11';
 
 
 const el = id => document.getElementById(id);
@@ -10,7 +10,7 @@ const video = el('video');
 const photos = [];
 const cutouts = [];
 const preview = el('portrait');
-const live = makeCanvas(240,320);
+const live = makeCanvas(480,320);
 let backgroundIndex = 0;
 let segmenter;
 let previewTimer;
@@ -71,21 +71,18 @@ function backdropPhotos() {
   if (!backgroundIndex) return photos;
   return photos.map((_,i) => {
     const photo = makeCanvas(720,480);
-    drawPortrait(photo,backgroundIndex,cutouts[i],friends[i],mode!=='solo');
+    drawPortrait(photo,backgroundIndex,cutouts[i],friends[i]);
     return photo;
   });
 }
 
 function printPhoto(updatePreviews = false) {
   const images = backdropPhotos();
-  compose(el('print'),images,[],frameIndex,filterIndex,stampIndex);
+  compose(el('print'),images,[],frameIndex,filterIndex,stampIndex,mode!=='solo');
   if (updatePreviews && images.length) filterPreviews(el('filters'),images[0]);
 }
 
 function cameraPortrait() {
-  const duo = mode!=='solo';
-  const width = duo ? 240 : 480;
-  if (live.width!==width) live.width = width;
   copyCamera(live,video);
   cutOut(live,segmenter,false);
   return live;
@@ -98,7 +95,7 @@ function refreshPreview() {
   if (!busy && segmenter && video.videoWidth && video.readyState>=2) {
     try { person = cameraPortrait(); } catch {}
   }
-  if (!busy || !stream || loading) drawPortrait(preview,backgroundIndex,person,friends[photos.length],mode!=='solo');
+  if (!busy || !stream || loading) drawPortrait(preview,backgroundIndex,person,friends[photos.length]);
   if (stream) previewTimer = setTimeout(refreshPreview,115);
 }
 
@@ -235,9 +232,7 @@ el('shot').onclick = async () => {
     const flash = flashScreen();
     // Let the bright screen illuminate the face before grabbing the video frame.
     await delay(220);
-    const canvas = document.createElement('canvas');
-    canvas.width = mode!=='solo' ? 360 : 720;
-    canvas.height = 480;
+    const canvas = makeCanvas(720,480);
     const context = copyCamera(canvas,video);
 
     await flash;
@@ -319,14 +314,18 @@ el('invite').onclick = async () => {
     const url = new URL(location.href);
     url.search = '';
     const compact = cutouts.map(image => {
-      const canvas = makeCanvas(180,240);
-      const context = canvas.getContext('2d');
-      cover(context,image,image.width,image.height,0,0,180,240);
-      const data = canvas.toDataURL('image/webp',.56);
+      let canvas = makeCanvas(360,240);
+      canvas.getContext('2d').drawImage(image,0,0,360,240);
+      let data = canvas.toDataURL('image/webp',.65);
       const encoding = data.startsWith('data:image/webp') ? 'w' : 'p';
+      if (encoding==='p') {
+        canvas = makeCanvas(240,160);
+        canvas.getContext('2d').drawImage(image,0,0,240,160);
+        data = canvas.toDataURL('image/png');
+      }
       return encoding+data.split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     });
-    url.hash = 'join=' + ['v5',frameIndex,filterIndex,backgroundIndex || 3,stampIndex,...compact].join('.');
+    url.hash = 'join=' + ['v6',frameIndex,filterIndex,backgroundIndex || 3,stampIndex,...compact].join('.');
     el('link').value = url.href;
     el('link').hidden = false;
     try {
@@ -353,31 +352,33 @@ async function openInvitation() {
   preloadRetouch();
   try {
     const parts = invitation.split('.');
-    const version = ['v5','v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
+    const version = ['v6','v5','v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
     const frame = parts.shift();
     const filter = version === 'v1' ? '0' : parts.shift();
-    const paper = ['v4','v5'].includes(version) ? parts.shift() : '0';
-    const stamp = ['v4','v5'].includes(version) ? parts.shift() : '0';
-    const modern = ['v5','v4','v3'].includes(version);
+    const hasCutouts = version==='v5' || version==='v6';
+    const hasBackdropSlot = hasCutouts || version==='v4';
+    const backdrop = hasBackdropSlot ? parts.shift() : '0';
+    const stamp = hasBackdropSlot ? parts.shift() : '0';
+    const modern = hasBackdropSlot || version==='v3';
     const indexPattern = modern ? /^[0-4]$/ : /^[0-3]$/;
-    if (!indexPattern.test(frame) || !indexPattern.test(filter) || !/^[0-6]$/.test(paper) || !/^[0-3]$/.test(stamp) || parts.length!==4 ||
+    if (!indexPattern.test(frame) || !indexPattern.test(filter) || !/^[0-6]$/.test(backdrop) || !/^[0-3]$/.test(stamp) || parts.length!==4 ||
         parts.some(part => !/^[a-zA-Z0-9_-]{1,260000}$/.test(part))) throw Error('Invalid invitation');
-    if (version==='v5' && (!/^[1-3]$/.test(paper) || parts.some(part => !/^[wp]/.test(part)))) {
+    if (hasCutouts && (!/^[1-3]$/.test(backdrop) || parts.some(part => !/^[wp]/.test(part)))) {
       throw Error('Invalid cutout invitation');
     }
     segmenter = await prepareCutouts();
     friends = await Promise.all(parts.map(async part => {
-      const encoding = version==='v5' ? part[0] : '';
+      const encoding = hasCutouts ? part[0] : '';
       const data = (encoding ? part.slice(1) : part).replaceAll('-','+').replaceAll('_','/');
       const type = encoding==='w' ? 'webp' : encoding==='p' ? 'png' : 'jpeg';
       const image = await loadImage('data:image/'+type+';base64,'+data.padEnd(Math.ceil(data.length/4)*4,'='));
-      if (encoding) return image;
+      if (encoding) return version==='v6' ? image : expandLegacyPortrait(image);
       const canvas = makeCanvas(image.naturalWidth,image.naturalHeight);
       canvas.getContext('2d').drawImage(image,0,0);
       cutOut(canvas,segmenter);
-      return canvas;
+      return expandLegacyPortrait(canvas);
     }));
-    if (version==='v5') backgroundIndex = Number(paper);
+    if (hasCutouts) backgroundIndex = Number(backdrop);
     const oldFrames = version === 'v1' ? [3,2,4,2] : [3,2,2,4];
     const oldFilters = [0,1,3,2];
     frameIndex = modern ? Number(frame) : oldFrames[Number(frame)];
