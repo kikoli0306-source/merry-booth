@@ -79,7 +79,7 @@ function applyMatte(context,confidence,maskWidth,maskHeight) {
         pixels[offset+3] = 0;
         continue;
       }
-      if (Math.min(confidence[a],confidence[b],confidence[c],confidence[d])>=.92) continue;
+      if (Math.min(confidence[a],confidence[b],confidence[c],confidence[d])>=.97) continue;
 
       let weighted = 0, weightSum = 0;
       for (let corner=0; corner<4; corner++) {
@@ -94,9 +94,45 @@ function applyMatte(context,confidence,maskWidth,maskHeight) {
       }
       const alpha = Math.min(1,Math.max(0,(weighted/weightSum-.16)/.76));
       pixels[offset+3] = 255*alpha*alpha*(3-2*alpha);
+      if (alpha>0) removeLightSpill(pixels,offset,colors,confidence,a,b,c,d,alpha);
     }
   }
   context.putImageData(image,0,0);
+}
+
+function removeLightSpill(pixels,offset,colors,confidence,a,b,c,d,alpha) {
+  let foreground = -1;
+  let foregroundDistance = Infinity;
+  let background = -1;
+  for (const index of [a,b,c,d]) {
+    const sample = index*4;
+    if (confidence[index]>=.88) {
+      const distance = Math.abs(colors[sample]-pixels[offset]) +
+        Math.abs(colors[sample+1]-pixels[offset+1]) + Math.abs(colors[sample+2]-pixels[offset+2]);
+      if (distance<foregroundDistance) {
+        foreground = sample;
+        foregroundDistance = distance;
+      }
+    } else if (confidence[index]<=.28 && (background<0 || brightness(colors,sample)>brightness(colors,background))) {
+      background = sample;
+    }
+  }
+  if (foreground<0 || background<0) return;
+  const light = brightness(pixels,offset);
+  const inside = brightness(colors,foreground);
+  const outside = brightness(colors,background);
+  if (outside-inside<38 || light-inside<12) return;
+  const spill = Math.min(1,(light-inside-12)/(outside-inside-12));
+  const correction = Math.min(.94,spill*(1.23-.35*alpha));
+  for (let channel=0; channel<3; channel++) {
+    pixels[offset+channel] += correction*(colors[foreground+channel]-pixels[offset+channel]);
+  }
+  // Keeping less of an almost-background pixel avoids an opaque rim after compositing.
+  pixels[offset+3] *= 1-.77*spill*spill;
+}
+
+function brightness(pixels,offset) {
+  return .21*pixels[offset]+.72*pixels[offset+1]+.07*pixels[offset+2];
 }
 
 const curtainCache = new WeakMap();

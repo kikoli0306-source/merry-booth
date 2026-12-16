@@ -2,7 +2,7 @@ import {animateTitle, christmasMusic} from './ambience.js?v=4';
 import {loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=11';
 import {prepareRetouch, retouch} from './retouch.js?v=7';
 import {drawChristmasPoem, penLetter} from './letter.js?v=10';
-import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=11';
+import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=12';
 
 
 const el = id => document.getElementById(id);
@@ -26,6 +26,7 @@ let frameIndex = 0;
 let filterIndex = 3;
 let stampIndex = 0;
 let busy = false;
+let countingDown = false;
 let loading = false;
 
 function status(message = '') {
@@ -91,11 +92,12 @@ function cameraPortrait() {
 function refreshPreview() {
   clearTimeout(previewTimer);
   if (preview.hidden) return;
+  const showLive = !busy || countingDown;
   let person;
-  if (!busy && segmenter && video.videoWidth && video.readyState>=2) {
+  if (showLive && segmenter && video.videoWidth && video.readyState>=2) {
     try { person = cameraPortrait(); } catch {}
   }
-  if (!busy || !stream || loading) drawPortrait(preview,backgroundIndex,person,friends[photos.length]);
+  if (showLive || !stream || loading) drawPortrait(preview,backgroundIndex,person,friends[photos.length]);
   if (stream) previewTimer = setTimeout(refreshPreview,115);
 }
 
@@ -220,6 +222,7 @@ function flashScreen() {
 el('shot').onclick = async () => {
   if (busy || !stream) return;
   busy = true;
+  countingDown = true;
   status();
   render();
   try {
@@ -227,6 +230,7 @@ el('shot').onclick = async () => {
       el('count').textContent = i;
       await delay(720);
     }
+    countingDown = false;
     if (!video.videoWidth || video.readyState < 2) throw Error('No video frame');
     el('count').textContent = '';
     const flash = flashScreen();
@@ -255,6 +259,7 @@ el('shot').onclick = async () => {
   } catch {
     status(backgroundIndex ? 'Could not isolate a person. Face the camera and try again.' : 'That shot did not save. Try again.');
   } finally {
+    countingDown = false;
     el('count').textContent = '';
     busy = false;
     render();
