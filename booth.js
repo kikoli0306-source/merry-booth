@@ -1,7 +1,7 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
 import {cover, loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=9';
 import {prepareRetouch, retouch} from './retouch.js?v=7';
-import {penLetter} from './letter.js?v=9';
+import {drawChristmasPoem, penLetter} from './letter.js?v=10';
 import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait} from './background.js?v=9';
 
 
@@ -288,7 +288,6 @@ el('save').onclick = () => {
 };
 
 const card = el('card');
-penLetter(el('ink-letter'));
 const stars = card.querySelector('.card-stars');
 for (let i = 0; i < 32; i++) {
   const star = document.createElement('i');
@@ -301,6 +300,9 @@ for (let i = 0; i < 32; i++) {
 }
 el('show-card').onclick = () => {
   el('card-photo').src = el('print').toDataURL('image/png');
+  const poem = drawChristmasPoem();
+  el('card-poem').textContent = poem.join(' ');
+  penLetter(el('ink-letter'),poem);
   card.showModal();
 };
 card.addEventListener('click', event => {
