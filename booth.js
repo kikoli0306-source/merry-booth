@@ -1,9 +1,9 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=14';
-import {prepareRetouch, retouch} from './retouch.js?v=7';
+import {loadImage, frames, filters, compose, filterPreviews, stamps, photoRegions, drawKisses} from './print.js?v=15';
+import {prepareRetouch, retouch, lightFace} from './retouch.js?v=15';
 import {drawChristmasPoem, penLetter} from './letter.js?v=10';
 import {ivoryBackdrop, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=14';
-import {invitationFile, readInvitationFile} from './invitations.js?v=14';
+import {createShortLink, readShortLink, invitationFile, readInvitationFile} from './invitations.js?v=15';
 
 const el = id => document.getElementById(id);
 const video = el('video');
@@ -16,6 +16,11 @@ let segmenter;
 let previewTimer;
 const inviteParams = new URLSearchParams(location.hash.slice(1));
 const invitation = inviteParams.get('join');
+const shortToken = inviteParams.get('i');
+const printCanvas = el('print');
+const basePrint = makeCanvas(1,1);
+const kisses = [];
+let placingKisses = false;
 let sharePayload;
 const startMusic = christmasMusic(el('music'), el('soundtrack'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,6 +59,11 @@ function render() {
   el('duo-hint').hidden = mode !== 'host';
   el('invite').hidden = mode === 'guest' || !complete;
   el('invite').disabled = busy;
+  el('invite-note').hidden = el('invite').hidden;
+  el('kiss-tool').setAttribute('aria-pressed',placingKisses);
+  el('undo-kiss').disabled = kisses.length===0;
+  el('kiss-help').hidden = !placingKisses;
+  printCanvas.classList.toggle('placing-stickers',placingKisses);
   preview.hidden = !backgroundIndex || complete;
   el('capture-backgrounds').hidden = mode!=='solo';
   el('edit-backgrounds').parentElement.hidden = mode!=='solo';
@@ -84,9 +94,45 @@ function backdropPhotos() {
 
 function printPhoto(updatePreviews = false) {
   const images = backdropPhotos();
-  compose(el('print'),images,[],frameIndex,filterIndex,stampIndex,mode!=='solo');
+  compose(basePrint,images,[],frameIndex,filterIndex,stampIndex,mode!=='solo');
+  paintStickers();
   if (updatePreviews && images.length) filterPreviews(el('filters'),images[0]);
 }
+
+function paintStickers() {
+  printCanvas.width = basePrint.width;
+  printCanvas.height = basePrint.height;
+  printCanvas.getContext('2d').drawImage(basePrint,0,0);
+  drawKisses(printCanvas,photoRegions(frameIndex,mode!=='solo'),kisses);
+}
+
+el('kiss-tool').onclick = () => {
+  placingKisses = !placingKisses;
+  render();
+};
+
+el('undo-kiss').onclick = () => {
+  if (!kisses.length) return;
+  kisses.pop();
+  paintStickers();
+  render();
+};
+
+printCanvas.onclick = event => {
+  if (!placingKisses || photos.length!==4) return;
+  const bounds = printCanvas.getBoundingClientRect();
+  const x = (event.clientX-bounds.left)*printCanvas.width/bounds.width;
+  const y = (event.clientY-bounds.top)*printCanvas.height/bounds.height;
+  const regions = photoRegions(frameIndex,mode!=='solo');
+  const photo = regions.findIndex(tile =>
+    x>=tile.x && x<tile.x+tile.width && y>=tile.y && y<tile.y+tile.height
+  );
+  if (photo<0) return;
+  const tile = regions[photo];
+  kisses.push({photo,x:(x-tile.x)/tile.width,y:(y-tile.y)/tile.height});
+  paintStickers();
+  el('undo-kiss').disabled = false;
+};
 
 function cameraPortrait() {
   copyCamera(live,video);
@@ -149,6 +195,9 @@ for (const id of ['capture-backgrounds','edit-backgrounds']) {
 
 function clearLink() {
   el('invite-result').hidden = true;
+  el('link').hidden = true;
+  el('link').value = '';
+  el('copy-invite').hidden = true;
   sharePayload = undefined;
 }
 
@@ -157,6 +206,7 @@ function addChoice(parent, name, choose) {
   button.textContent = name;
   if (parent === 'filters') button.className = 'filter-choice';
   button.onclick = () => {
+    if (busy) return;
     choose();
     status();
     clearLink();
@@ -248,7 +298,11 @@ el('shot').onclick = async () => {
     await flash;
     if (!detector) await Promise.race([retouchReady,delay(900)]);
     if (detector) {
-      try { retouch(context,detector.detect(canvas).faceLandmarks[0]); }
+      try {
+        const face = detector.detect(canvas).faceLandmarks[0];
+        retouch(context,face);
+        lightFace(context,face);
+      }
       catch (error) { console.debug('Retouch unavailable',error); }
     }
     const image = await loadImage(canvas.toDataURL('image/jpeg',.91));
@@ -277,6 +331,10 @@ function retake() {
   if (busy || !photos.length) return;
   if (photos.length===4) void video.play().catch(() => {});
   photos.pop();
+  placingKisses = false;
+  for (let i=kisses.length-1; i>=0; i--) {
+    if (kisses[i].photo===photos.length) kisses.splice(i,1);
+  }
   cutouts.length = photos.length;
   clearLink();
   status();
@@ -327,8 +385,30 @@ function encodeInvite(width,quality) {
   return ['v6',frameIndex,filterIndex,ivoryBackdrop,stampIndex,...compact].join('.');
 }
 
+async function copyInvite() {
+  const input = el('link');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    status('Short link copied. It expires in seven days.');
+  } catch {
+    input.focus();
+    input.select();
+    status('Copy the selected link to share it.');
+  }
+}
+el('copy-invite').onclick = copyInvite;
+
+function compactInvite() {
+  for (const width of [300,240,192,144,108]) {
+    const payload = encodeInvite(width,.55);
+    if (payload.length<=31_500) return payload;
+  }
+  throw Error('Invitation is too large');
+}
+
 el('invite').onclick = async () => {
   if (busy || photos.length!==4) return;
+  if (el('link').value) { await copyInvite(); return; }
   busy = true;
   status('Creating your invitation…');
   render();
@@ -336,7 +416,14 @@ el('invite').onclick = async () => {
     await ensureCutouts();
     sharePayload ||= encodeInvite(360,.65);
     el('invite-result').hidden = false;
-    status('Send the file to your friend. They can select it in Open invitation file.');
+    try {
+      el('link').value = await createShortLink(compactInvite(),location.href);
+      el('link').hidden = false;
+      el('copy-invite').hidden = false;
+      await copyInvite();
+    } catch {
+      status('Short link unavailable. Try again or send the invitation file.');
+    }
   } catch {
     status('Could not prepare the cutouts. Make sure all four shots clearly show you.');
   } finally {
@@ -380,7 +467,8 @@ async function openInvitation(payload) {
   render();
   preloadRetouch();
   try {
-    const parts = payload.split('.');
+    const data = payload ?? await readShortLink(shortToken);
+    const parts = data.split('.');
     const version = ['v6','v5','v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
     const frame = parts.shift();
     const filter = version === 'v1' ? '0' : parts.shift();
@@ -413,12 +501,12 @@ async function openInvitation(payload) {
     const oldFilters = [0,1,3,2];
     frameIndex = modern ? Number(frame) : oldFrames[Number(frame)];
     filterIndex = modern ? Number(filter) : oldFilters[Number(filter)];
-    stampIndex = Number(stamp);
+    stampIndex = Number(stamp)===4 ? 0 : Number(stamp);
     invitationReady = true;
     status();
   } catch {
     friends = [];
-    status('This invitation is invalid or unavailable. Ask your friend for a new invitation file.');
+    status('This invitation is invalid, expired or unavailable. Ask your friend for a new link.');
   } finally {
     loading = false;
     render();
@@ -434,7 +522,7 @@ el('enter').onclick = () => {
   el('camera').focus();
 };
 
-if (invitation) {
+if (invitation || shortToken) {
   void openInvitation(invitation);
 } else {
   el('intro').hidden = false;

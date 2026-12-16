@@ -4,14 +4,13 @@ export const frames = [
   {name:'Vintage Strip', cols:1, paper:'#eee3ca', ink:'#46372a', title:'Photographs', accent:'rule'},
   {name:'Christmas Grid', cols:2, paper:'#9f2830', ink:'#f6eddf', title:'Merry Christmas', accent:'snow'},
   {name:'Classic Grid', cols:2, paper:'#080808', ink:'#eae5df', title:'', accent:'plain'},
-  {name:'Leopard Strip', cols:1, paper:'#c69865', ink:'#26151a', title:'', accent:'leopard'}
+  {name:'Chrome Strip', cols:1, paper:'#c2c7ce', ink:'#271e38', title:'', accent:'chrome'}
 ];
 export const filters = ['Pink Gloss', 'Silver Print', 'Amber Film', 'Party Flash', 'Purple Chrome'];
 
 export const stamps = [
   {name:'None', mark:''}, {name:'Stars', mark:'✧ ✦ ✧'},
-  {name:'Hearts', mark:'♡ ♥ ♡'}, {name:'Snowflakes', mark:'❄ ✧ ❄'},
-  {name:'Red Lips', mark:'💋', accent:'kiss'}
+  {name:'Hearts', mark:'♡ ♥ ♡'}, {name:'Snowflakes', mark:'❄ ✧ ❄'}
 ];
 
 export function cover(context, source, sw, sh, x, y, width, height) {
@@ -76,6 +75,9 @@ function colorGrade(context, filter, x, y, width, height) {
         blue = 42*(1-tone)+10*middle;
         greenShift = -22*middle;
     }
+    const contrast = (2*tone-1)*middle;
+    light += (filter===1 ? 9 : 23)*contrast;
+    light -= (filter===1 ? 3 : 8)*(1-tone)**2;
     data[n] = light+saturation*(r-luma)+red;
     data[n+1] = light+saturation*(g-luma)+blue*.22+greenShift;
     data[n+2] = light+saturation*(b-luma)+blue;
@@ -120,81 +122,68 @@ export function filterPreviews(container, image, friend) {
   });
 }
 
-function leopardPattern(context,width,height) {
-  const random = seed => (Math.imul(seed ^ (seed>>>11),2654435761)>>>0)/4294967296;
-  for (let y=0; y<height+20; y+=23) {
-    for (let x=0; x<width+20; x+=26) {
-      const seed = x*137+y*827+41;
-      const px = x+21*random(seed);
-      const py = y+16*random(seed+397);
-      context.save();
-      context.translate(px,py);
-      context.rotate(random(seed+101)*Math.PI);
-      context.beginPath();
-      context.ellipse(0,0,5+5*random(seed+233),4,0,0,2*Math.PI);
-      context.fillStyle = '#965f38';
-      context.fill();
-      context.strokeStyle = '#311f1a';
-      context.lineWidth = 2.7;
-      context.beginPath();
-      context.ellipse(0,0,7,5,0,.24,2.7);
-      context.moveTo(-5,-4);
-      context.quadraticCurveTo(1,-8,6,-4);
-      context.stroke();
-      context.restore();
-    }
-  }
+function chromePaper(context,width,height) {
+  const foil = context.createLinearGradient(0,0,width,height*.34);
+  foil.addColorStop(0,'#e6e0f0');
+  foil.addColorStop(.22,'#b0a8c5');
+  foil.addColorStop(.43,'#f7f8fc');
+  foil.addColorStop(.62,'#999ab3');
+  foil.addColorStop(.8,'#e4ceea');
+  foil.addColorStop(1,'#a9a9bf');
+  context.fillStyle = foil;
+  context.fillRect(0,0,width,height);
 }
 
-function drawKiss(context,x,y) {
+export function photoRegions(frameIndex,sharedFrame) {
+  const frame = frames[frameIndex];
+  const width = 480;
+  const height = frame.accent === 'plain' && !sharedFrame ? 405 : 320;
+  const gap = frame.cols === 1 ? 6 : 12;
+  const margin = frame.accent === 'snow' ? 30 : frame.accent === 'film' ? 12 : 16;
+  return Array.from({length:4},(_,index) => ({
+    x:margin+(index%frame.cols)*(width+gap),
+    y:margin+Math.floor(index/frame.cols)*(height+gap),
+    width,height
+  }));
+}
+
+export function drawKisses(canvas,regions,kisses) {
+  const context = canvas.getContext('2d');
   context.save();
-  context.translate(x,y);
-  context.rotate(-.18);
-  context.scale(.82,.82);
-  context.fillStyle = '#bd1939';
-  context.beginPath();
-  context.moveTo(-24,0);
-  context.bezierCurveTo(-15,-4,-10,-16,-2,-10);
-  context.bezierCurveTo(1,-7,4,-13,10,-12);
-  context.bezierCurveTo(15,-11,17,-4,24,-2);
-  context.bezierCurveTo(10,0,6,4,-1,2);
-  context.bezierCurveTo(-9,4,-15,0,-24,0);
-  context.fill();
-  context.beginPath();
-  context.moveTo(-23,1);
-  context.bezierCurveTo(-11,6,-3,7,4,6);
-  context.bezierCurveTo(13,5,16,1,23,-1);
-  context.bezierCurveTo(14,16,0,18,-9,13);
-  context.bezierCurveTo(-16,9,-19,4,-23,1);
-  context.fill();
+  context.font = '51px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  for (const {photo,x,y} of kisses) {
+    const tile = regions[photo];
+    context.save();
+    context.beginPath();
+    context.rect(tile.x,tile.y,tile.width,tile.height);
+    context.clip();
+    context.fillText('💋',tile.x+x*tile.width,tile.y+y*tile.height);
+    context.restore();
+  }
   context.restore();
 }
 
 export function compose(canvas, photos, friends, frameIndex, filterIndex, stampIndex = 0, sharedFrame = false) {
   const frame = frames[frameIndex];
   const stamp = stamps[stampIndex];
-  const width = 480;
-  const height = frame.accent === 'plain' && !sharedFrame ? 405 : 320;
-  const gap = frame.cols === 1 ? 6 : 12;
-  const margin = frame.accent === 'snow' ? 30 : frame.accent === 'film' ? 12 : 16;
-  const bottom = (frame.accent === 'plain' ? margin : frame.accent === 'film' ? 47 : 68) + (stamp.mark ? 32 : 0);
-  canvas.width = margin*2+frame.cols*width+(frame.cols-1)*gap;
-  const rows = 4/frame.cols;
-  canvas.height = margin+rows*height+(rows-1)*gap+bottom;
+  const regions = photoRegions(frameIndex,sharedFrame);
+  const first = regions[0], last = regions.at(-1);
+  const bottom = (frame.accent === 'plain' ? first.x : frame.accent === 'film' ? 47 : 68) + (stamp.mark ? 32 : 0);
+  canvas.width = last.x+last.width+first.x;
+  canvas.height = last.y+last.height+bottom;
   const context = canvas.getContext('2d', {willReadFrequently:true});
   context.fillStyle = frame.paper;
   context.fillRect(0,0,canvas.width, canvas.height);
-  if (frame.accent==='leopard') leopardPattern(context,canvas.width,canvas.height);
+  if (frame.accent==='chrome') chromePaper(context,canvas.width,canvas.height);
   photos.forEach((image,i) => {
-    const x = margin+(i%frame.cols)*(width+gap);
-    const y = margin+Math.floor(i/frame.cols)*(height+gap);
+    const {x,y,width,height} = regions[i];
     drawPhoto(context,image,friends[i],x,y,width,height);
     colorGrade(context,filterIndex,x,y,width,height);
   });
   decorate(context,frame,canvas.width,canvas.height);
-  if (stamp.accent==='kiss') {
-    drawKiss(context,canvas.width/2,canvas.height-(frame.title ? 57 : 19));
-  } else if (stamp.mark) {
+  if (stamp.mark) {
     context.fillStyle = frame.ink;
     context.font = '22px Georgia, serif';
     context.textAlign = 'center';

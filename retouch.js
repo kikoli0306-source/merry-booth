@@ -75,3 +75,24 @@ export function retouch(context, face) {
   }
   context.putImageData(edited,0,0);
 }
+
+// A soft, face-shaped lift emulates a head-on flash without raising the backdrop.
+export function lightFace(context,face) {
+  if (!face?.length) return;
+  const {width,height} = context.canvas;
+  const center = face[1];
+  const radiusX = Math.abs(face[454].x-face[234].x)*width*.65;
+  const radiusY = Math.abs(face[152].y-face[10].y)*height*.68;
+  if (radiusX<4 || radiusY<4) return;
+  context.save();
+  context.translate(center.x*width,center.y*height);
+  context.scale(radiusX,radiusY);
+  const flash = context.createRadialGradient(0,0,0,0,0,1);
+  flash.addColorStop(0,'#fff2e144');
+  flash.addColorStop(.56,'#fff2e12b');
+  flash.addColorStop(1,'#fff2e100');
+  context.globalCompositeOperation = 'screen';
+  context.fillStyle = flash;
+  context.fillRect(-1,-1,2,2);
+  context.restore();
+}

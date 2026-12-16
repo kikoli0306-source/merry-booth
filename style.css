@@ -148,3 +148,7 @@ h2 { font: 400 12px var(--mono); text-transform: uppercase; letter-spacing: .13e
 
 .open-invite { margin-left:auto; margin-right:10px; font-size:12px; }
 .invite-actions { margin-top:8px; }
+
+#kiss-tool[aria-pressed=true] { background:var(--ink); color:#111; border-color:var(--ink); }
+#print.placing-stickers { cursor:crosshair; touch-action:manipulation; }
+#kiss-help,.invite-note { margin:8px 0 0; color:var(--muted); font-size:12px; }
