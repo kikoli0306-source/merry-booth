@@ -1,11 +1,6 @@
-import {cover} from './print.js?v=11';
+import {cover} from './print.js?v=14';
 
-export const backdrops = [
-  {name:'Original'},
-  {name:'Red Velvet', dark:'#220c13', light:'#79293b'},
-  {name:'Blue Curtain', dark:'#1d2437', light:'#576377'},
-  {name:'Ivory Curtain', dark:'#a2998f', light:'#e1d8cc'}
-];
+export const ivoryBackdrop = 3;
 
 let pending;
 export function prepareCutouts() {
@@ -136,13 +131,14 @@ function brightness(pixels,offset) {
 }
 
 const curtainCache = new WeakMap();
-function drawCurtain(canvas,index) {
+function drawCurtain(canvas) {
   const cached = curtainCache.get(canvas);
-  if (cached?.index===index) return cached.curtain;
+  if (cached) return cached;
   const {width,height} = canvas;
   const curtain = makeCanvas(width,height);
   const context = curtain.getContext('2d');
-  const {dark,light} = backdrops[index];
+  const dark = '#a2998f';
+  const light = '#e1d8cc';
   context.fillStyle = dark;
   context.fillRect(0,0,width,height);
   const folds = [.06,.13,.105,.14,.09,.125,.10,.13,.12];
@@ -169,17 +165,17 @@ function drawCurtain(canvas,index) {
   context.putImageData(cloth,0,0);
   const vignette = context.createRadialGradient(width*.5,height*.41,height*.1,width*.5,height*.5,width*.64);
   vignette.addColorStop(0,'#ffebd919');
-  vignette.addColorStop(1,index===3 ? '#0003' : '#0008');
+  vignette.addColorStop(1,'#0003');
   context.fillStyle = vignette;
   context.fillRect(0,0,width,height);
-  curtainCache.set(canvas,{index,curtain});
+  curtainCache.set(canvas,curtain);
   return curtain;
 }
 
-export function drawPortrait(canvas,index,person,friend) {
+export function drawPortrait(canvas,person,friend) {
   const context = canvas.getContext('2d');
   const {width,height} = canvas;
-  context.drawImage(drawCurtain(canvas,index),0,0);
+  context.drawImage(drawCurtain(canvas),0,0);
   if (friend) context.drawImage(friend,0,0,width,height);
   if (person) context.drawImage(person,0,0,width,height);
 }

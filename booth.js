@@ -1,9 +1,9 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=11';
+import {loadImage, frames, filters, compose, filterPreviews, stamps} from './print.js?v=14';
 import {prepareRetouch, retouch} from './retouch.js?v=7';
 import {drawChristmasPoem, penLetter} from './letter.js?v=10';
-import {backdrops, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=12';
-
+import {ivoryBackdrop, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=14';
+import {invitationFile, readInvitationFile} from './invitations.js?v=14';
 
 const el = id => document.getElementById(id);
 const video = el('video');
@@ -14,7 +14,9 @@ const live = makeCanvas(480,320);
 let backgroundIndex = 0;
 let segmenter;
 let previewTimer;
-const invitation = new URLSearchParams(location.hash.slice(1)).get('join');
+const inviteParams = new URLSearchParams(location.hash.slice(1));
+const invitation = inviteParams.get('join');
+let sharePayload;
 const startMusic = christmasMusic(el('music'), el('soundtrack'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let mode = 'solo';
@@ -28,6 +30,7 @@ let stampIndex = 0;
 let busy = false;
 let countingDown = false;
 let loading = false;
+let invitationReady = false;
 
 function status(message = '') {
   el('status').textContent = message;
@@ -41,9 +44,10 @@ function render() {
   el('counter').textContent = String(photos.length).padStart(2,'0')+' / 04';
   el('modes').hidden = mode === 'guest' || !!invitation;
   el('camera').hidden = !!stream;
-  el('camera').disabled = busy || loading;
+  el('camera').disabled = busy || loading || (mode==='guest' && !invitationReady);
+  el('open-invite').disabled = busy || loading || photos.length>0;
   video.hidden = !stream;
-  el('shot').disabled = !stream || busy || complete;
+  el('shot').disabled = !stream || busy || complete || (mode==='guest' && !invitationReady);
   el('shot').setAttribute('aria-label','Take photo '+(photos.length+1));
   el('undo').disabled = busy || !photos.length;
   el('edit-undo').disabled = busy;
@@ -51,12 +55,13 @@ function render() {
   el('invite').hidden = mode === 'guest' || !complete;
   el('invite').disabled = busy;
   preview.hidden = !backgroundIndex || complete;
+  el('capture-backgrounds').hidden = mode!=='solo';
+  el('edit-backgrounds').parentElement.hidden = mode!=='solo';
   for (const id of ['capture-backgrounds','edit-backgrounds']) {
-    Array.from(el(id).children).forEach((button,i) => {
-      button.hidden = i===0 && mode!=='solo';
+    for (const button of el(id).children) {
       button.disabled = busy || loading;
-      button.setAttribute('aria-pressed', i===backgroundIndex);
-    });
+      button.setAttribute('aria-pressed', Number(button.dataset.backdrop)===backgroundIndex);
+    }
   }
   refreshPreview();
   for (const button of el('modes').children) {
@@ -72,7 +77,7 @@ function backdropPhotos() {
   if (!backgroundIndex) return photos;
   return photos.map((_,i) => {
     const photo = makeCanvas(720,480);
-    drawPortrait(photo,backgroundIndex,cutouts[i],friends[i]);
+    drawPortrait(photo,cutouts[i],friends[i]);
     return photo;
   });
 }
@@ -97,7 +102,7 @@ function refreshPreview() {
   if (showLive && segmenter && video.videoWidth && video.readyState>=2) {
     try { person = cameraPortrait(); } catch {}
   }
-  if (showLive || !stream || loading) drawPortrait(preview,backgroundIndex,person,friends[photos.length]);
+  if (showLive || !stream || loading) drawPortrait(preview,person,friends[photos.length]);
   if (stream) previewTimer = setTimeout(refreshPreview,115);
 }
 
@@ -133,17 +138,18 @@ async function changeBackground(index) {
 }
 
 for (const id of ['capture-backgrounds','edit-backgrounds']) {
-  backdrops.forEach(({name},i) => {
+  for (const [index,name] of [[0,'Original'],[ivoryBackdrop,'Ivory Curtain']]) {
     const button = document.createElement('button');
     button.textContent = name;
-    button.onclick = () => void changeBackground(i);
+    button.dataset.backdrop = index;
+    button.onclick = () => void changeBackground(index);
     el(id).append(button);
-  });
+  }
 }
 
 function clearLink() {
-  el('link').hidden = true;
-  el('link').value = '';
+  el('invite-result').hidden = true;
+  sharePayload = undefined;
 }
 
 function addChoice(parent, name, choose) {
@@ -175,7 +181,7 @@ el('modes').onclick = event => {
   if (requested===mode) return;
   mode = requested;
   if (mode==='host' && !backgroundIndex) {
-    void changeBackground(3).then(() => {
+    void changeBackground(ivoryBackdrop).then(() => {
       if (!backgroundIndex) { mode = 'solo'; render(); }
     });
   } else {
@@ -309,37 +315,28 @@ card.addEventListener('click', event => {
   if (event.target === card) card.close();
 });
 
+function encodeInvite(width,quality) {
+  const height = width*2/3;
+  const compact = cutouts.map(image => {
+    const canvas = makeCanvas(width,height);
+    canvas.getContext('2d').drawImage(image,0,0,width,height);
+    const data = canvas.toDataURL('image/webp',quality);
+    const encoding = data.startsWith('data:image/webp') ? 'w' : 'p';
+    return encoding+data.split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  });
+  return ['v6',frameIndex,filterIndex,ivoryBackdrop,stampIndex,...compact].join('.');
+}
+
 el('invite').onclick = async () => {
+  if (busy || photos.length!==4) return;
+  busy = true;
+  status('Creating your invitation…');
+  render();
   try {
-    if (busy) return;
-    busy = true;
-    status('Preparing your invitation…');
-    render();
     await ensureCutouts();
-    const url = new URL(location.href);
-    url.search = '';
-    const compact = cutouts.map(image => {
-      let canvas = makeCanvas(360,240);
-      canvas.getContext('2d').drawImage(image,0,0,360,240);
-      let data = canvas.toDataURL('image/webp',.65);
-      const encoding = data.startsWith('data:image/webp') ? 'w' : 'p';
-      if (encoding==='p') {
-        canvas = makeCanvas(240,160);
-        canvas.getContext('2d').drawImage(image,0,0,240,160);
-        data = canvas.toDataURL('image/png');
-      }
-      return encoding+data.split(',')[1].replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-    });
-    url.hash = 'join=' + ['v6',frameIndex,filterIndex,backgroundIndex || 3,stampIndex,...compact].join('.');
-    el('link').value = url.href;
-    el('link').hidden = false;
-    try {
-      await navigator.clipboard.writeText(url.href);
-      status('Invitation link copied.');
-    } catch {
-      el('link').select();
-      status('Copy the link to share it.');
-    }
+    sharePayload ||= encodeInvite(360,.65);
+    el('invite-result').hidden = false;
+    status('Send the file to your friend. They can select it in Open invitation file.');
   } catch {
     status('Could not prepare the cutouts. Make sure all four shots clearly show you.');
   } finally {
@@ -348,15 +345,42 @@ el('invite').onclick = async () => {
   }
 };
 
-async function openInvitation() {
+el('download-invite').onclick = () => {
+  if (!sharePayload) return;
+  const blob = new Blob([invitationFile(sharePayload)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = 'photo-booth-invitation.json';
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+};
+
+el('open-invite').onclick = () => el('invite-file').click();
+
+el('invite-file').onchange = async event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file || loading || busy || photos.length) return;
+  try {
+    if (file.size>1_050_000) throw Error('Invalid invitation size');
+    const data = readInvitationFile(await file.text());
+    await openInvitation(data);
+  } catch {
+    status('Choose a Photo Booth invitation file.');
+  }
+};
+
+async function openInvitation(payload) {
   el('booth').hidden = false;
   mode = 'guest';
-  backgroundIndex = 3;
+  invitationReady = false;
+  backgroundIndex = ivoryBackdrop;
   loading = true;
   render();
   preloadRetouch();
   try {
-    const parts = invitation.split('.');
+    const parts = payload.split('.');
     const version = ['v6','v5','v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
     const frame = parts.shift();
     const filter = version === 'v1' ? '0' : parts.shift();
@@ -366,7 +390,9 @@ async function openInvitation() {
     const stamp = hasBackdropSlot ? parts.shift() : '0';
     const modern = hasBackdropSlot || version==='v3';
     const indexPattern = modern ? /^[0-4]$/ : /^[0-3]$/;
-    if (!indexPattern.test(frame) || !indexPattern.test(filter) || !/^[0-6]$/.test(backdrop) || !/^[0-3]$/.test(stamp) || parts.length!==4 ||
+    const framePattern = version==='v6' ? /^[0-5]$/ : indexPattern;
+    const stampPattern = version==='v6' ? /^[0-4]$/ : /^[0-3]$/;
+    if (!framePattern.test(frame) || !indexPattern.test(filter) || !/^[0-6]$/.test(backdrop) || !stampPattern.test(stamp) || parts.length!==4 ||
         parts.some(part => !/^[a-zA-Z0-9_-]{1,260000}$/.test(part))) throw Error('Invalid invitation');
     if (hasCutouts && (!/^[1-3]$/.test(backdrop) || parts.some(part => !/^[wp]/.test(part)))) {
       throw Error('Invalid cutout invitation');
@@ -383,17 +409,20 @@ async function openInvitation() {
       cutOut(canvas,segmenter);
       return expandLegacyPortrait(canvas);
     }));
-    if (hasCutouts) backgroundIndex = Number(backdrop);
     const oldFrames = version === 'v1' ? [3,2,4,2] : [3,2,2,4];
     const oldFilters = [0,1,3,2];
     frameIndex = modern ? Number(frame) : oldFrames[Number(frame)];
     filterIndex = modern ? Number(filter) : oldFilters[Number(filter)];
     stampIndex = Number(stamp);
-    loading = false;
+    invitationReady = true;
+    status();
   } catch {
-    status('This invitation could not be opened. Ask your friend to send it again.');
+    friends = [];
+    status('This invitation is invalid or unavailable. Ask your friend for a new invitation file.');
+  } finally {
+    loading = false;
+    render();
   }
-  render();
 }
 
 el('enter').onclick = () => {
@@ -406,7 +435,7 @@ el('enter').onclick = () => {
 };
 
 if (invitation) {
-  void openInvitation();
+  void openInvitation(invitation);
 } else {
   el('intro').hidden = false;
   void animateTitle(el('magic'),el('intro-title').textContent);

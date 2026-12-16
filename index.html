@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#070707">
 <title>Photo Booth</title>
 <link rel="preload" href="assets/explora.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=9">
-<script type="module" src="booth.js?v=12"></script>
+<link rel="stylesheet" href="style.css?v=14">
+<script type="module" src="booth.js?v=14"></script>
 </head>
 <body>
 <section class="intro" id="intro" aria-labelledby="intro-title" hidden>
@@ -22,6 +22,8 @@
 <div id="booth" hidden>
   <header class="masthead">
     <a class="home" href="./" aria-label="Home">✧</a>
+    <button class="text-action open-invite" id="open-invite">Open invitation file</button>
+    <input id="invite-file" type="file" accept=".json,application/json" hidden>
     <button class="music" id="music" aria-label="Christmas music" aria-pressed="false" title="Christmas music"><span aria-hidden="true">♪</span></button>
   </header>
   <main>
@@ -61,7 +63,11 @@
           <button id="invite" hidden>Invite a friend</button>
           <button class="text-action" id="edit-undo">Retake</button>
         </div>
-        <input id="link" class="share" aria-label="Invitation link" readonly hidden>
+        <div id="invite-result" hidden>
+          <div class="actions invite-actions">
+            <button id="download-invite">Save invitation file</button>
+          </div>
+        </div>
       </div>
     </section>
     <p id="status" role="status" hidden></p>

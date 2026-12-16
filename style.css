@@ -145,3 +145,6 @@ h2 { font: 400 12px var(--mono); text-transform: uppercase; letter-spacing: .13e
 @keyframes write-ink { from { stroke-dashoffset:1.01; } to { stroke-dashoffset:0; } }
 @media(max-width:530px) { .ink-letter svg { max-height:31svh; } }
 @media(prefers-reduced-motion:reduce) { .card-dialog[open] .ink-letter path { animation:none; } }
+
+.open-invite { margin-left:auto; margin-right:10px; font-size:12px; }
+.invite-actions { margin-top:8px; }
