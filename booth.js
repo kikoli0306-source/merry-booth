@@ -3,7 +3,7 @@ import {loadImage, frames, filters, compose, filterPreviews, stamps, photoRegion
 import {prepareRetouch, retouch, lightFace} from './retouch.js?v=15';
 import {drawChristmasPoem, penLetter} from './letter.js?v=10';
 import {ivoryBackdrop, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=14';
-import {createShortLink, readShortLink, invitationFile, readInvitationFile} from './invitations.js?v=16';
+import {createShortLink, readShortLink, invitationFile, readInvitationFile, InvitationError} from './invitations.js?v=17';
 
 const el = id => document.getElementById(id);
 const video = el('video');
@@ -17,6 +17,7 @@ let previewTimer;
 const inviteParams = new URLSearchParams(location.hash.slice(1));
 const invitation = inviteParams.get('join');
 const shortToken = inviteParams.get('i');
+const expectsInvite = new URLSearchParams(location.search).has('duo');
 const printCanvas = el('print');
 const basePrint = makeCanvas(1,1);
 const stickers = [];
@@ -304,13 +305,26 @@ el('camera').onclick = async () => {
   status();
   busy = true;
   render();
-  preloadRetouch();
   let opened;
   try {
     opened = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080}},audio:false});
     video.srcObject = opened;
     await video.play();
     stream = opened;
+    if (backgroundIndex && !segmenter) {
+      status('Loading the cutout tool…');
+      try {
+        segmenter = await prepareCutouts();
+      } catch {
+        stream = undefined;
+        opened.getTracks().forEach(track => track.stop());
+        video.srcObject = null;
+        status('Your invitation is open. The cutout tool could not load. Tap Enable camera to retry.');
+        return;
+      }
+    }
+    preloadRetouch();
+    status();
   } catch {
     opened?.getTracks().forEach(track => track.stop());
     status('Camera unavailable. Allow camera access and try again.');
@@ -528,8 +542,9 @@ async function openInvitation(payload) {
   loading = true;
   status('Loading invitation photos…');
   render();
-  preloadRetouch();
+  el('retry-invitation').hidden = true;
   try {
+    if (!payload && !shortToken) throw new InvitationError('The invite link is incomplete. Copy the full link from your message and paste it into Safari or Chrome.');
     const data = payload ?? await readShortLink(shortToken);
     const parts = data.split('.');
     const version = ['v6','v5','v4','v3','v2'].includes(parts[0]) ? parts.shift() : 'v1';
@@ -548,12 +563,21 @@ async function openInvitation(payload) {
     if (hasCutouts && (!/^[1-3]$/.test(backdrop) || parts.some(part => !/^[wp]/.test(part)))) {
       throw Error('Invalid cutout invitation');
     }
-    segmenter = await prepareCutouts();
+    if (!hasCutouts) {
+      status('Preparing photos from an older invitation…');
+      try {
+        segmenter ||= await prepareCutouts();
+      } catch {
+        throw new InvitationError('The cutout tool could not load. Tap Retry invitation, or ask for a new link.');
+      }
+    }
     friends = await Promise.all(parts.map(async part => {
       const encoding = hasCutouts ? part[0] : '';
       const data = (encoding ? part.slice(1) : part).replaceAll('-','+').replaceAll('_','/');
       const type = encoding==='w' ? 'webp' : encoding==='p' ? 'png' : 'jpeg';
-      const image = await loadImage('data:image/'+type+';base64,'+data.padEnd(Math.ceil(data.length/4)*4,'='));
+      const image = await loadImage('data:image/'+type+';base64,'+data.padEnd(Math.ceil(data.length/4)*4,'=')).catch(() => {
+        throw new InvitationError('This browser could not open an invitation photo. Try the full link in Safari or Chrome.');
+      });
       if (encoding) return version==='v6' ? image : expandLegacyPortrait(image);
       const canvas = makeCanvas(image.naturalWidth,image.naturalHeight);
       canvas.getContext('2d').drawImage(image,0,0);
@@ -567,9 +591,10 @@ async function openInvitation(payload) {
     stampIndex = Number(stamp)===4 ? 0 : Number(stamp);
     invitationReady = true;
     status();
-  } catch {
+  } catch (error) {
     friends = [];
-    status('This invitation is invalid, expired or unavailable. Ask your friend for a new link.');
+    status(error instanceof InvitationError ? error.message : 'This invitation is damaged. Ask your friend for a new link.');
+    el('retry-invitation').hidden = !shortToken && !invitation;
   } finally {
     loading = false;
     render();
@@ -585,7 +610,9 @@ el('enter').onclick = () => {
   el('camera').focus();
 };
 
-if (invitation || shortToken) {
+el('retry-invitation').onclick = () => void openInvitation(invitation);
+
+if (invitation || shortToken || expectsInvite) {
   void openInvitation(invitation);
 } else {
   el('intro').hidden = false;
