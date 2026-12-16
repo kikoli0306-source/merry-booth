@@ -1,9 +1,9 @@
 import {animateTitle, christmasMusic} from './ambience.js?v=4';
-import {loadImage, frames, filters, compose, filterPreviews, stamps, photoRegions, drawKisses} from './print.js?v=15';
+import {loadImage, frames, filters, compose, filterPreviews, stamps, photoRegions, drawStickers} from './print.js?v=16';
 import {prepareRetouch, retouch, lightFace} from './retouch.js?v=15';
 import {drawChristmasPoem, penLetter} from './letter.js?v=10';
 import {ivoryBackdrop, prepareCutouts, makeCanvas, copyCamera, cutOut, drawPortrait, expandLegacyPortrait} from './background.js?v=14';
-import {createShortLink, readShortLink, invitationFile, readInvitationFile} from './invitations.js?v=15';
+import {createShortLink, readShortLink, invitationFile, readInvitationFile} from './invitations.js?v=16';
 
 const el = id => document.getElementById(id);
 const video = el('video');
@@ -19,8 +19,14 @@ const invitation = inviteParams.get('join');
 const shortToken = inviteParams.get('i');
 const printCanvas = el('print');
 const basePrint = makeCanvas(1,1);
-const kisses = [];
-let placingKisses = false;
+const stickers = [];
+const stickerTypes = [
+  ['💋','Kiss'], ['🧸','Teddy bear'], ['🎀','Bow'], ['🍷','Wine'], ['🔔','Bell'],
+  ['🎄','Christmas tree'], ['❄️','Snowflake'], ['🥐','Croissant'], ['🫎','Moose'],
+  ['♥️','Heart'], ['🍾','Champagne'], ['⛄️','Snowman'], ['🐈‍⬛','Black cat']
+];
+let activeEmoji = '';
+let selectedSticker = -1;
 let sharePayload;
 const startMusic = christmasMusic(el('music'), el('soundtrack'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -60,10 +66,7 @@ function render() {
   el('invite').hidden = mode === 'guest' || !complete;
   el('invite').disabled = busy;
   el('invite-note').hidden = el('invite').hidden;
-  el('kiss-tool').setAttribute('aria-pressed',placingKisses);
-  el('undo-kiss').disabled = kisses.length===0;
-  el('kiss-help').hidden = !placingKisses;
-  printCanvas.classList.toggle('placing-stickers',placingKisses);
+  refreshStickerControls();
   preview.hidden = !backgroundIndex || complete;
   el('capture-backgrounds').hidden = mode!=='solo';
   el('edit-backgrounds').parentElement.hidden = mode!=='solo';
@@ -103,24 +106,69 @@ function paintStickers() {
   printCanvas.width = basePrint.width;
   printCanvas.height = basePrint.height;
   printCanvas.getContext('2d').drawImage(basePrint,0,0);
-  drawKisses(printCanvas,photoRegions(frameIndex,mode!=='solo'),kisses);
+  drawStickers(printCanvas,photoRegions(frameIndex,mode!=='solo'),stickers);
 }
 
-el('kiss-tool').onclick = () => {
-  placingKisses = !placingKisses;
-  render();
+function refreshStickerControls() {
+  for (const button of el('sticker-palette').children) {
+    button.setAttribute('aria-pressed',button.textContent===activeEmoji);
+  }
+  el('sticker-help').hidden = !activeEmoji;
+  printCanvas.classList.toggle('placing-stickers',!!activeEmoji);
+  const sticker = stickers[selectedSticker];
+  el('sticker-settings').hidden = !sticker;
+  if (!sticker) return;
+  el('sticker-select').value = selectedSticker;
+  el('sticker-size').value = sticker.size;
+  el('sticker-rotation').value = sticker.angle;
+}
+
+function updateStickerList() {
+  const options = stickers.map(({emoji,photo},index) => new Option(
+    emoji+' · Photo '+(photo+1)+' · '+(index+1),index
+  ));
+  el('sticker-select').replaceChildren(...options);
+  refreshStickerControls();
+}
+
+for (const [emoji,name] of stickerTypes) {
+  const button = document.createElement('button');
+  button.textContent = emoji;
+  button.title = name;
+  button.setAttribute('aria-label',name);
+  button.onclick = () => {
+    activeEmoji = activeEmoji===emoji ? '' : emoji;
+    refreshStickerControls();
+  };
+  el('sticker-palette').append(button);
+}
+
+el('sticker-select').onchange = event => {
+  selectedSticker = Number(event.target.value);
+  refreshStickerControls();
 };
 
-el('undo-kiss').onclick = () => {
-  if (!kisses.length) return;
-  kisses.pop();
+for (const [id,property] of [['sticker-size','size'],['sticker-rotation','angle']]) {
+  el(id).oninput = event => {
+    const sticker = stickers[selectedSticker];
+    if (!sticker) return;
+    sticker[property] = Number(event.target.value);
+    paintStickers();
+  };
+}
+
+el('delete-sticker').onclick = () => {
+  if (selectedSticker<0) return;
+  stickers.splice(selectedSticker,1);
+  selectedSticker = Math.min(selectedSticker,stickers.length-1);
+  updateStickerList();
   paintStickers();
-  render();
 };
 
 printCanvas.onclick = event => {
-  if (!placingKisses || photos.length!==4) return;
+  if (photos.length!==4) return;
   const bounds = printCanvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
   const x = (event.clientX-bounds.left)*printCanvas.width/bounds.width;
   const y = (event.clientY-bounds.top)*printCanvas.height/bounds.height;
   const regions = photoRegions(frameIndex,mode!=='solo');
@@ -129,9 +177,20 @@ printCanvas.onclick = event => {
   );
   if (photo<0) return;
   const tile = regions[photo];
-  kisses.push({photo,x:(x-tile.x)/tile.width,y:(y-tile.y)/tile.height});
+  if (!activeEmoji) {
+    const hit = stickers.findLastIndex(sticker => sticker.photo===photo &&
+      Math.hypot(x-(tile.x+sticker.x*tile.width),y-(tile.y+sticker.y*tile.height))<=sticker.size*.55
+    );
+    if (hit>=0) {
+      selectedSticker = hit;
+      refreshStickerControls();
+    }
+    return;
+  }
+  stickers.push({photo,x:(x-tile.x)/tile.width,y:(y-tile.y)/tile.height,emoji:activeEmoji,size:51,angle:0});
+  selectedSticker = stickers.length-1;
+  updateStickerList();
   paintStickers();
-  el('undo-kiss').disabled = false;
 };
 
 function cameraPortrait() {
@@ -331,10 +390,12 @@ function retake() {
   if (busy || !photos.length) return;
   if (photos.length===4) void video.play().catch(() => {});
   photos.pop();
-  placingKisses = false;
-  for (let i=kisses.length-1; i>=0; i--) {
-    if (kisses[i].photo===photos.length) kisses.splice(i,1);
+  activeEmoji = '';
+  for (let i=stickers.length-1; i>=0; i--) {
+    if (stickers[i].photo===photos.length) stickers.splice(i,1);
   }
+  selectedSticker = stickers.length-1;
+  updateStickerList();
   cutouts.length = photos.length;
   clearLink();
   status();
@@ -398,12 +459,13 @@ async function copyInvite() {
 }
 el('copy-invite').onclick = copyInvite;
 
-function compactInvite() {
-  for (const width of [300,240,192,144,108]) {
-    const payload = encodeInvite(width,.55);
-    if (payload.length<=31_500) return payload;
+function highQualityInvite() {
+  // Preserve detail while keeping the transfer to a few relay entries.
+  for (const [width,quality] of [[720,.82],[600,.79],[540,.76],[480,.73]]) {
+    const payload = encodeInvite(width,quality);
+    if (payload.length<=220_000) return payload;
   }
-  throw Error('Invitation is too large');
+  return encodeInvite(480,.73);
 }
 
 el('invite').onclick = async () => {
@@ -414,10 +476,10 @@ el('invite').onclick = async () => {
   render();
   try {
     await ensureCutouts();
-    sharePayload ||= encodeInvite(360,.65);
+    sharePayload ||= highQualityInvite();
     el('invite-result').hidden = false;
     try {
-      el('link').value = await createShortLink(compactInvite(),location.href);
+      el('link').value = await createShortLink(sharePayload,location.href);
       el('link').hidden = false;
       el('copy-invite').hidden = false;
       await copyInvite();
@@ -464,6 +526,7 @@ async function openInvitation(payload) {
   invitationReady = false;
   backgroundIndex = ivoryBackdrop;
   loading = true;
+  status('Loading invitation photos…');
   render();
   preloadRetouch();
   try {

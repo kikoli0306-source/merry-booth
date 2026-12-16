@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#070707">
 <title>Photo Booth</title>
 <link rel="preload" href="assets/explora.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=15">
-<script type="module" src="booth.js?v=15"></script>
+<link rel="stylesheet" href="style.css?v=16">
+<script type="module" src="booth.js?v=16"></script>
 </head>
 <body>
 <section class="intro" id="intro" aria-labelledby="intro-title" hidden>
@@ -55,13 +55,16 @@
         <div class="choices"><h2 id="filter-label">Filter</h2><nav id="filters" aria-labelledby="filter-label"></nav></div>
         <div class="choices paper-tools">
           <div><h2 id="stamp-label">Stamp</h2><nav id="stamps" aria-labelledby="stamp-label"></nav></div>
-          <div>
-            <h2>Stickers</h2>
-            <div class="actions">
-              <button id="kiss-tool" aria-label="Place kiss stickers" aria-pressed="false">💋</button>
-              <button id="undo-kiss" disabled>Undo</button>
-            </div>
-            <p id="kiss-help" hidden>Tap a photo to place 💋.</p>
+        </div>
+        <div class="choices">
+          <h2 id="stickers-label">Stickers</h2>
+          <div id="sticker-palette" aria-labelledby="stickers-label" role="group"></div>
+          <p id="sticker-help" hidden>Tap any photo to place the sticker.</p>
+          <div class="sticker-settings" id="sticker-settings" hidden>
+            <label>Selected sticker <select id="sticker-select"></select></label>
+            <label>Size <input id="sticker-size" type="range" min="22" max="145" value="51"></label>
+            <label>Rotation <input id="sticker-rotation" type="range" min="-180" max="180" value="0"></label>
+            <button id="delete-sticker">Remove</button>
           </div>
         </div>
         <div class="choices"><h2 id="background-label">Backdrop</h2><nav id="edit-backgrounds" class="backgrounds" aria-labelledby="background-label"></nav></div>

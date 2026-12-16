@@ -147,19 +147,21 @@ export function photoRegions(frameIndex,sharedFrame) {
   }));
 }
 
-export function drawKisses(canvas,regions,kisses) {
+export function drawStickers(canvas,regions,stickers) {
   const context = canvas.getContext('2d');
   context.save();
-  context.font = '51px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  for (const {photo,x,y} of kisses) {
+  for (const {photo,x,y,emoji,size,angle} of stickers) {
     const tile = regions[photo];
     context.save();
     context.beginPath();
     context.rect(tile.x,tile.y,tile.width,tile.height);
     context.clip();
-    context.fillText('💋',tile.x+x*tile.width,tile.y+y*tile.height);
+    context.translate(tile.x+x*tile.width,tile.y+y*tile.height);
+    context.rotate(angle*Math.PI/180);
+    context.font = size+'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    context.fillText(emoji,0,0);
     context.restore();
   }
   context.restore();

@@ -1,4 +1,4 @@
-const maxFileLength = 1_050_000;
+export const maxFileLength = 1_050_000;
 
 export function invitationFile(payload) {
   return JSON.stringify({type:'photo-booth-invitation',payload});
@@ -29,40 +29,63 @@ function decode(text) {
   return Uint8Array.from(atob(text.replaceAll('-','+').replaceAll('_','/')),letter=>letter.charCodeAt(0));
 }
 
+// Space requests one second apart, including when an invitation spans several relay entries.
+let relayQueue = Promise.resolve();
+let nextRequest = 0;
+
+function relayRequest(path,options={}) {
+  const request = relayQueue.then(async () => {
+    const wait = nextRequest-Date.now();
+    if (wait>0) await new Promise(resolve => setTimeout(resolve,wait));
+    nextRequest = Date.now()+1050;
+    const response = await fetch(relay+path,{
+      ...options, credentials:'omit', signal:AbortSignal.timeout(12_000)
+    });
+    if (!response.ok) throw Error('Invitation relay unavailable');
+    return (await response.text()).trim();
+  });
+  relayQueue = request.catch(() => {});
+  return request;
+}
+
 export async function createShortLink(payload,page) {
+  if (!payload || payload.length>maxFileLength) throw Error('Invalid invitation size');
   const key = crypto.getRandomValues(new Uint8Array(16));
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const cipher = await crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt']);
   const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce},cipher,new TextEncoder().encode(payload));
   const content = encode(nonce)+'.'+encode(new Uint8Array(encrypted));
-  if (content.length>maxRelayLength) throw Error('Invitation is too large');
-  const response = await fetch(relay+'/api/v2/',{
-    method:'POST',
-    body:new URLSearchParams({content,expiry_days:'7'}),
-    credentials:'omit',
-    signal:AbortSignal.timeout(12_000)
-  });
-  if (!response.ok) throw Error('Could not store invitation');
-  const location = new URL((await response.text()).trim(),relay);
-  const id = location.pathname.slice(1);
-  if (location.origin!==relay || !inviteId.test(id)) throw Error('Invalid invitation address');
+  const ids = [];
+  for (let offset=0; offset<content.length; offset+=maxRelayLength) {
+    const chunk = content.slice(offset,offset+maxRelayLength);
+    const address = await relayRequest('/api/v2/',{
+      method:'POST', body:new URLSearchParams({content:chunk,expiry_days:'7'})
+    });
+    const location = new URL(address,relay);
+    const id = location.pathname.slice(1);
+    if (location.origin!==relay || !inviteId.test(id)) throw Error('Invalid invitation address');
+    ids.push(id);
+  }
   const url = new URL(page);
   url.search = '';
-  url.hash = 'i='+id+'.'+encode(key);
+  url.hash = 'i='+ids.join('-')+'.'+encode(key);
   return url.href;
 }
 
 export async function readShortLink(token) {
-  const [id,secret,...extra] = token.split('.');
-  if (!inviteId.test(id) || !/^[A-Za-z0-9_-]{22}$/.test(secret) || extra.length) throw Error('Invalid invitation');
-  const response = await fetch(relay+'/'+id+'.txt',{
-    credentials:'omit',
-    signal:AbortSignal.timeout(12_000)
-  });
-  if (!response.ok) throw Error('Invitation expired or unavailable');
-  const content = (await response.text()).trim();
-  const [nonce,encrypted,...rest] = content.split('.');
-  if (content.length>maxRelayLength || !/^[A-Za-z0-9_-]{16}$/.test(nonce) ||
+  const [locator,secret,...extra] = token.split('.');
+  const ids = locator.split('-');
+  const maxChunks = Math.ceil((maxFileLength+64)*4/3/maxRelayLength);
+  if (ids.length>maxChunks || !ids.every(id => inviteId.test(id)) ||
+      !/^[A-Za-z0-9_-]{22}$/.test(secret) || extra.length) throw Error('Invalid invitation');
+  const chunks = [];
+  for (const id of ids) {
+    const chunk = await relayRequest('/'+id+'.txt');
+    if (!chunk.length || chunk.length>maxRelayLength) throw Error('Invalid invitation data');
+    chunks.push(chunk);
+  }
+  const [nonce,encrypted,...rest] = chunks.join('').split('.');
+  if (!/^[A-Za-z0-9_-]{16}$/.test(nonce) ||
       !encrypted || !encoded.test(encrypted) || rest.length) throw Error('Invalid invitation data');
   const key = await crypto.subtle.importKey('raw',decode(secret),'AES-GCM',false,['decrypt']);
   const payload = await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(nonce)},key,decode(encrypted));

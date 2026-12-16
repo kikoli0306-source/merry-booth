@@ -149,6 +149,11 @@ h2 { font: 400 12px var(--mono); text-transform: uppercase; letter-spacing: .13e
 .open-invite { margin-left:auto; margin-right:10px; font-size:12px; }
 .invite-actions { margin-top:8px; }
 
-#kiss-tool[aria-pressed=true] { background:var(--ink); color:#111; border-color:var(--ink); }
+#sticker-palette { display:flex; flex-wrap:wrap; gap:5px; }
+#sticker-palette button { width:37px; min-height:36px; padding:0; font-size:20px; }
+#sticker-palette button[aria-pressed=true] { background:var(--ink); color:#111; border-color:var(--ink); }
 #print.placing-stickers { cursor:crosshair; touch-action:manipulation; }
-#kiss-help,.invite-note { margin:8px 0 0; color:var(--muted); font-size:12px; }
+#sticker-help,.invite-note { margin:8px 0 0; color:var(--muted); font-size:12px; }
+.sticker-settings { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:end; gap:8px; margin-top:10px; }
+.sticker-settings label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+.sticker-settings select,.sticker-settings input { width:100%; min-width:0; accent-color:#c6a4c8; }
